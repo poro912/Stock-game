@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진행자 화면</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body><main id="login" hidden><form class="join" id="loginform"><h1>진행자 화면</h1><label>비밀번호<input type="password" name="pin" autocomplete="off" required></label><p class="small muted">서버를 켠 검은 창에 6자리 비밀번호가 나와 있습니다. 켤 때마다 바뀝니다.</p><p class="up" id="loginmsg" role="alert"></p><button class="btn main wide">들어가기</button></form></main>
+<main class="admin" id="main" hidden><header class="bar" id="bar"></header>
+<div class="cols">
+<div class="stack"><section class="card" id="news"></section></div>
+<div class="stack"><section class="card" id="players"></section></div>
+<div class="stack">
+<section class="card stack"><h2>직접 쓴 힌트 보내기</h2><form id="hintform" class="stack"><input name="message" maxlength="200" autocomplete="off" aria-label="힌트 내용" placeholder="예: 이번 라운드에는 하늘을 조심하세요"><div id="hintpreview"></div><div class="row"><button class="btn main tiny" value="sel">선택한 사람에게 보내기</button><button class="btn tiny" value="all">모두에게 보내기</button></div></form></section>
+<section class="card stack"><h2>상금 주기</h2><form id="prizeform" class="stack"><label>금액 (만 원)<input name="amount" type="number" min="1" value="3000" inputmode="numeric"></label><div><button class="btn main tiny">선택한 사람에게</button></div></form></section>
+<section class="card stack"><h2>상황판</h2><div id="boardctl" class="row"></div><label>종목 그래프<select id="boardasset"></select></label><a href="/board" target="_blank"><b>상황판 새 창으로 열기</b></a></section>
+<section class="card stack"><h2>접속 안내</h2><div id="joininfo"></div></section>
+<section class="card stack"><h2>관리</h2><div class="row"><button class="btn tiny" data-do="settings">게임 설정</button><button class="btn tiny" data-do="csv">결과 내려받기</button><button class="btn tiny" data-do="resetForm">게임 초기화</button></div></section>
+</div></div></main>
+<dialog id="sheet"></dialog><div class="net">연결이 끊겼습니다. 다시 연결하는 중입니다.</div>
+<script src="/candles.js"></script><script src="/common.js"></script><script src="/admin.js"></script></body></html>

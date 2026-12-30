@@ -93,7 +93,7 @@ function news() {
       <div class="row">${shop || pub ? '' : `<button class="btn main tiny" data-do="send" data-id="${n.id}" data-l="${level}" ${chosen.length ? '' : 'disabled'}>${chosen.length ? `${esc(nameList(chosen.map((id) => names[id])))}에게 보내기` : '위에서 받을 사람을 누르세요'}</button>${small('scope', '전체 공개로 바꾸기')}`}${sent || check ? '' : small('newsForm', '수정') + small('newsDel', '삭제')}</div>${n.fake ? `<div class="guide"><b class="small">사실 확인: 틀린 정보라고 알리기</b>${preview(n.checkView, !!check?.all)}${told ? `<p class="small"><b>알린 사람:</b> ${esc(told)}</p>` : ''}${check?.all ? '' : `<div class="row"><button class="btn main tiny" data-do="check" data-id="${n.id}">${toPicked}</button><button class="btn tiny" data-do="checkAll" data-id="${n.id}">모두에게 보내기</button></div>`}</div>` : ''}</article>`;
   };
   el.innerHTML = `<div class="row between"><h2>다음 ${roundWord()} 뉴스</h2><button class="btn tiny" data-do="newsForm">뉴스 추가</button></div>
-    <p class="small muted">모든 뉴스는 마감한 뒤 가격에 반영됩니다.</p>
+    <p class="small muted">모든 뉴스는 마감한 뒤 가격에 반영됩니다.</p>${S.admin.trends?.length ? `<div class="guide"><b class="small">외국인·기관·개미 (모두에게 공개됨)</b>${S.admin.trends.map((t) => `<div class="row between small"><span>${trendTag(t)} ${trendText(t)}</span><span>진행자만 보는 결과 ${delta(t.pct / 100)}</span></div>`).join('')}</div>` : ''}
     <h3 style="margin-top:14px">승리자 전용 정보</h3><p class="small muted">정보 수준을 바꿔 가며 보일 모습을 확인하고, 이긴 사람의 이름을 누른 뒤 보내세요. 모두 사실입니다.${S.phase === 'briefing' ? ' 잘못 보냈으면 거래를 시작하기 전까지 취소할 수 있습니다.' : ''}</p>
     ${counter}${random}
     ${list.filter((n) => n.scope === 'winner').map(card).join('') || '<p class="empty">이번 라운드에는 승리자 전용 정보가 없습니다.</p>'}
@@ -181,7 +181,7 @@ DO.kick = async ({ id }) => { const p = S.players.find((x) => x.id === id); if (
 const VIEWS = { auto: '자동', market: '시장 지도', chart: '종목 그래프', rank: '순위', holdings: '투자 현황', flow: '매매 추세', news: '뉴스' };
 function side() {
   const btns = (list) => list.map(([k, t]) => `<button class="btn tiny ${S.board.view === k ? 'on' : ''}" data-do="board" data-v="${k}">${t}</button>`).join('');
-  $('#boardctl').innerHTML = S.phase === 'finished' ? `<b class="small ctlhead">결과창</b>${btns(Object.entries(RESULT).filter(([k]) => k !== 'rank' || S.awardedAt))}<b class="small ctlhead">진행 화면</b>${btns(Object.entries(VIEWS).filter(([k]) => !(['auto', 'rank'].includes(k) || (k === 'holdings' && !S.awardedAt))))}` : btns(Object.entries(VIEWS));
+  $('#boardctl').innerHTML = S.phase === 'finished' ? `<b class="small ctlhead">결과창</b>${btns(Object.entries(RESULT).filter(([k]) => !AWARDED.includes(k) || S.awardedAt))}<b class="small ctlhead">진행 화면</b>${btns(Object.entries(VIEWS).filter(([k]) => !(['auto', 'rank'].includes(k) || (k === 'holdings' && !S.awardedAt))))}` : btns(Object.entries(VIEWS));
   const sel = $('#boardasset');
   if (!sel.options.length) sel.innerHTML = '<option value="">상황판이 차례로 보여줌</option>' + META.assets.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
   if (document.activeElement !== sel) sel.value = S.board.asset;
@@ -225,16 +225,18 @@ DO.settings = () => {
     <label>투자자의 조언 가격 (자기 자산의 %)<input name="advicePct" type="number" min="0" max="20" step="0.1" value="${s.advicePct}"></label><label>주변 소문 가격 (자기 자산의 %)<input name="rumorPct" type="number" min="0" max="20" step="0.1" value="${s.rumorPct}"></label><label>사실 확인 가격 (자기 자산의 %)<input name="checkPct" type="number" min="0" max="20" step="0.1" value="${s.checkPct}"></label></div>
     <label>다른 참가자의 투자 공개<select name="holdings"><option value="closed">마감한 뒤에 공개</option><option value="live">실시간 공개</option><option value="off">게임이 끝나면 공개</option></select></label>
     <label>참가자들의 매수·매도가 가격에 주는 영향<select name="flowPct"><option value="0">없음</option><option value="4">약하게 (최대 4%)</option><option value="8">보통 (최대 8%)</option><option value="15">강하게 (최대 15%)</option></select></label>
+    <label>하위권 한도 늘리기<select name="capEase">${[[0, '없음'], [10, '꼴찌에게 10% 더'], [20, '꼴찌에게 20% 더'], [30, '꼴찌에게 30% 더']].concat([0, 10, 20, 30].includes(s.capEase) ? [] : [[s.capEase, `꼴찌에게 ${s.capEase}% 더`]]).map(([v, t]) => `<option value="${v}" ${v === s.capEase ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="small muted">등수가 낮을수록 조금씩 늘어납니다</span></label>
+    <label>외국인·기관·개미의 움직임<select name="trend"><option value="auto">참가자 10명 이하일 때만 켜기</option><option value="on">항상 켜기</option><option value="off">끄기</option></select><span class="small muted">가격이 최대 ${META.trendMax}% 움직입니다${lobby ? '' : '. 다음 라운드부터 바뀝니다'}</span></label>
     <label>한 종목 투자 한도<select name="capPct">${[[20, '자산의 20%'], [30, '자산의 30% (추천)'], [50, '자산의 50%'], [100, '제한 없음']].concat([20, 30, 50, 100].includes(s.capPct) ? [] : [[s.capPct, `자산의 ${s.capPct}%`]]).map(([v, t]) => `<option value="${v}" ${v === s.capPct ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     ${chk('leverage', '2배 레버리지 허용 (켜면 순위 차이가 크게 벌어집니다)')}${chk('showRanking', '진행 중에도 순위 공개')}${chk('hintTrade', '참가자끼리 힌트 거래 허용')}${chk('rumors', '정보 상점 열기 (거짓이 섞인 조언과 소문 판매)')}${chk('topRest', '큰손에게는 정보를 팔지 않기 (지난 라운드 상위 3명, 20명 미만이면 1명은 상점 이용 불가)')}
     <label>참가자 접속 주소<input name="joinUrl" list="urls" value="${esc(s.joinUrl)}" placeholder="${esc(S.admin.autoUrl)} (자동)"><datalist id="urls">${S.admin.urls.map((u) => `<option value="${esc(u)}">`).join('')}</datalist></label>
     <div class="row end"><button type="button" class="btn" data-do="close">취소</button><button class="btn main">저장</button></div></form>`, 'wide');
   const f = $('#setform');
-  f.holdings.value = s.holdings; f.flowPct.value = s.flowPct;
+  f.holdings.value = s.holdings; f.flowPct.value = s.flowPct; f.trend.value = s.trend;
   f.preset.onchange = () => { $('#custom').hidden = f.preset.value !== 'custom'; };
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const patch = { timerSec: Number(f.timerSec.value), maxPlayers: Number(f.maxPlayers.value), winnerNews: Number(f.winnerNews.value), falsePct: Number(f.falsePct.value), guessPct: Number(f.guessPct.value), advicePct: Number(f.advicePct.value), rumorPct: Number(f.rumorPct.value), checkPct: Number(f.checkPct.value), holdings: f.holdings.value, flowPct: Number(f.flowPct.value), capPct: Number(f.capPct.value), leverage: f.leverage.checked, showRanking: f.showRanking.checked, hintTrade: f.hintTrade.checked, rumors: f.rumors.checked, topRest: f.topRest.checked, joinUrl: f.joinUrl.value };
+    const patch = { timerSec: Number(f.timerSec.value), maxPlayers: Number(f.maxPlayers.value), winnerNews: Number(f.winnerNews.value), falsePct: Number(f.falsePct.value), guessPct: Number(f.guessPct.value), advicePct: Number(f.advicePct.value), rumorPct: Number(f.rumorPct.value), checkPct: Number(f.checkPct.value), holdings: f.holdings.value, flowPct: Number(f.flowPct.value), trend: f.trend.value, capPct: Number(f.capPct.value), capEase: Number(f.capEase.value), leverage: f.leverage.checked, showRanking: f.showRanking.checked, hintTrade: f.hintTrade.checked, rumors: f.rumors.checked, topRest: f.topRest.checked, joinUrl: f.joinUrl.value };
     if (lobby) {
       const [y, n] = f.preset.value === 'custom' ? [f.years.value, f.perYear.value] : f.preset.value.split('-');
       Object.assign(patch, { years: Number(y), perYear: Number(n), startCash: Math.round(Number(f.cash.value) * 1e4), borrowPct: Number(f.borrowPct.value), crisisYearPct: Number(f.crisisYearPct.value) });

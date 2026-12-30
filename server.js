@@ -44,15 +44,18 @@ const joinUrl = () => game.s.settings.joinUrl || `http://${mainIp}:${port}`;
 const clients = new Set();
 const send = (c, event, data) => { c.res.write(`event: ${event}\ndata: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`); };
 // 화면 파일이 바뀌면 이 값이 달라지고, 열려 있던 화면이 스스로 새로고침합니다.
-const build = () => Math.max(...fs.readdirSync(PUBLIC).map((f) => fs.statSync(path.join(PUBLIC, f)).mtimeMs));
-function pub() { const s = game.publicState(); s.settings.joinUrl = joinUrl(); s.build = build(); return s; }
+const stamp = () => Math.max(...fs.readdirSync(PUBLIC).map((f) => fs.statSync(path.join(PUBLIC, f)).mtimeMs));
+let build = stamp();
+function pub() { const s = game.publicState(); s.settings.joinUrl = joinUrl(); s.build = build; return s; }
+// 공통 내용은 한 번만 글자로 바꿔 두고, 사람마다 다른 부분만 뒤에 붙입니다
+const withPart = (base, key, part) => `${base.slice(0, -1)},"${key}":${JSON.stringify(part)}}`;
 function push(c, base) {
   if (c.role === 'player') {
     const p = game.byToken(c.token);
     if (!p) { send(c, 'gone', {}); c.res.end(); clients.delete(c); return; }
-    send(c, 'state', { ...base, me: game.meView(p) });
+    send(c, 'state', withPart(base, 'me', game.meView(p)));
   } else if (c.role === 'admin') {
-    send(c, 'state', { ...base, admin: { ...game.adminView(), urls: allIps().map((ip) => `http://${ip}:${port}`), autoUrl: `http://${mainIp}:${port}` } });
+    send(c, 'state', withPart(base, 'admin', { ...game.adminView(), urls: allIps().map((ip) => `http://${ip}:${port}`), autoUrl: `http://${mainIp}:${port}` }));
   } else send(c, 'state', base);
 }
 let pending = null;
@@ -63,16 +66,17 @@ function changed(who = 'all') {
     pending = { all: false, ids: new Set() };
     setTimeout(() => {
       const { all, ids } = pending; pending = null;
-      const base = pub();
+      const base = JSON.stringify(pub());
       for (const c of [...clients]) {
-        if (c.role !== 'player' || all || ids.has(game.byToken(c.token)?.id) || !game.byToken(c.token)) push(c, base);
+        const p = c.role === 'player' && game.byToken(c.token);
+        if (!p || all || ids.has(p.id)) push(c, base);
       }
     }, 80);
   }
   if (who === 'all') pending.all = true; else who.forEach((id) => pending.ids.add(id));
 }
 setInterval(() => { if (game.tickClock()) changed(); }, 200);
-setInterval(() => { const b = build(); for (const c of clients) send(c, 'ping', { build: b }); }, 8000);
+setInterval(() => { build = stamp(); for (const c of clients) send(c, 'ping', { build }); }, 8000);
 
 // ---------- 요청 처리 ----------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -173,7 +177,7 @@ async function handle(req, res) {
       const c = { res, role, token };
       clients.add(c);
       res.on('close', () => clients.delete(c));
-      return push(c, pub());
+      return push(c, JSON.stringify(pub()));
     }
     const file = path.join(PUBLIC, has(PAGES, p) ? PAGES[p] : path.normalize(decodeURIComponent(p)));
     if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('없는 페이지입니다.'); }

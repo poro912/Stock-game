@@ -40,6 +40,11 @@ const PHASE = { lobby: '참가자 모집 중', briefing: '거래 준비 중', tr
 
 const targetName = (k) => (k === 'all' ? '주식 전체' : k === 'kr' ? '국내 주식' : k === 'us' ? '해외 주식' : k.startsWith('s:') ? k.slice(2) + ' 업종' : ASSET[k]?.name || k);
 const effectChips = (e) => Object.entries(e || {}).map(([k, v]) => `<span class="chip">${esc(targetName(k))} <b class="${tone(v)}">${v > 0 ? '+' : ''}${v}%</b></span>`).join('');
+// 외국인·기관·개미: 게임 속 투자자 무리의 움직임. 결과(pct)는 라운드가 넘어간 뒤에만 옵니다
+const trendsAt = (round) => (S.trends || []).filter((t) => t.round === round);
+const trendTag = (t) => `<span class="tag trend-${t.who}">${META.trends[t.who].name}</span>`;
+const trendText = (t) => `${esc(t.group)} ${t.up ? '<b class="up">사 모으는 중</b>' : '<b class="down">파는 중</b>'}`;
+const trendRow = (t) => `<div class="row between"><span>${trendTag(t)} ${esc(t.group)} ${t.up ? '매수' : '매도'}<br><span class="small muted">${t.up === t.pct > 0 ? '예상대로 움직였습니다' : '예상과 반대로 움직였습니다'}</span></span>${delta(t.pct / 100)}</div>`;
 const flowOf = (id) => S.flow?.items.find((x) => x.asset === id);
 const flowText = (f) => `산 사람 ${f.buy}명, 판 사람 ${f.sell}명`;
 const CRISIS = { start: '위기 발생', on: '위기 지속', end: '위기 해소' };
@@ -197,8 +202,8 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- 그래프 ----------
-function spark(values, w = 64, h = 24) {
-  if (values.length < 2) return `<svg class="spark" width="${w}" height="${h}" aria-hidden="true"></svg>`;
+function miniSpark(values, w = 64, h = 24) {
+  if (values.length < 2) return `<svg class="minispark" width="${w}" height="${h}" aria-hidden="true"></svg>`;
   const lo = Math.min(...values); const hi = Math.max(...values); const r = hi - lo || 1;
   const pts = values.map((v, i) => `${(2 + (i / (values.length - 1)) * (w - 4)).toFixed(1)},${(h - 3 - ((v - lo) / r) * (h - 6)).toFixed(1)}`).join(' ');
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}"/></svg>`;
@@ -360,20 +365,21 @@ function squarify(items, x, y, w, h) {
   return out;
 }
 const textEm = (t) => [...t].reduce((s, c) => s + (/[가-힣]/.test(c) ? 1 : 0.66), 0);
-function marketMap(el, { head = 14, max = 24, min = 10, own = {} } = {}) {
+function marketMap(el, { head = 14, max = 20, min = 9.5, gap = 8, own = {} } = {}) {
   const groups = {};
   for (const a of META.assets) (groups[a.group] ??= []).push(a);
   const list = Object.entries(groups).map(([name, items]) => ({ name, items, size: items.reduce((t, a) => t + a.size, 0) }));
   const px = (r) => `left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px`;
-  const bar = head * 1.55;
-  el.innerHTML = squarify(list, 0, 0, el.clientWidth, el.clientHeight).map((g) => {
-    const w = g.w - 4; const h = g.h - 4;
+  const bar = head * 1.8;
+  el.innerHTML = squarify(list, 0, 0, el.clientWidth + gap, el.clientHeight + gap).map((g) => { // 바깥쪽 틈이 남지 않게 gap만큼 넓혀 나눕니다
+    const w = g.w - gap; const h = g.h - gap;
     return `<section class="mapgroup" style="${px({ ...g, w, h })}"><h3 style="font-size:${Math.min(head, (w - 4) / textEm(g.name)).toFixed(1)}px;height:${bar}px;line-height:${bar}px"><button data-do="group" data-k="${esc(g.name)}">${esc(g.name)}</button></h3>${squarify(g.items, 0, bar, w, h - bar).map((a) => {
       const v = lastRet(a.id);
-      const f = Math.min(max, (a.w - 14) / textEm(a.short), a.h * 0.27);
+      const f = Math.min(max, (a.w * 0.8 - 6) / textEm(a.short), a.h * 0.2); // 칸 안에 여백을 남깁니다
       const change = `${v > 0.00049 ? '▲' : v < -0.00049 ? '▼' : ''}${pct(Math.abs(v)).replace('+', '')}`;
-      const p = Math.min(f * 1.15, (a.w - 14) / (textEm(change) + 0.5), max);
-      return `<button class="maptile" data-do="asset" data-id="${a.id}" style="${px({ ...a, w: a.w - 2, h: a.h - 2 })};${mapColor(v)}" aria-label="${esc(a.name)} ${num(priceOf(a.id))}원 ${pct(v)}" title="${esc(a.name)}: ${esc(a.desc)}"><b style="font-size:${Math.max(min, f).toFixed(1)}px">${esc(a.short)}</b>${change ? `<span style="font-size:${Math.max(min, p).toFixed(1)}px">${change}</span>` : ''}${a.h > f * 5 && a.w > f * 4 ? `<small style="font-size:${Math.max(min, Math.min(f * 0.62, (a.w - 8) / 6)).toFixed(1)}px">${num(priceOf(a.id))}원</small>` : ''}${own[a.id] ? '<i>보유</i>' : ''}</button>`;
+      const p = Math.min(f, (a.w * 0.8 - 6) / (textEm(change) + 0.5), max);
+      const price = `${num(priceOf(a.id))}원`; const small = f * 0.65; const showPrice = small >= min * 1.1 && a.h > f * 5.5 && small * textEm(price) < a.w * 0.8; // 넉넉히 들어갈 때만 가격을 적습니다
+      return `<button class="maptile" data-do="asset" data-id="${a.id}" style="${px({ ...a, w: a.w - 3, h: a.h - 3 })};${mapColor(v)}" aria-label="${esc(a.name)} ${num(priceOf(a.id))}원 ${pct(v)}" title="${esc(a.name)}: ${esc(a.desc)}"><b style="font-size:${Math.max(min, f).toFixed(1)}px">${esc(a.short)}</b>${change ? `<span style="font-size:${Math.max(min, p).toFixed(1)}px">${change}</span>` : ''}${showPrice ? `<small style="font-size:${small.toFixed(1)}px">${price}</small>` : ''}${own[a.id] ? '<i>보유</i>' : ''}</button>`;
     }).join('')}</section>`;
   }).join('');
 }
@@ -383,7 +389,9 @@ const mapLegend = () => `<div class="maplegend"><span>칸이 클수록 큰 회�
 // ---------- 돌아보기 (상황판과 휴대폰 결과 화면이 함께 씁니다) ----------
 // 결과창의 탭. 진행 중에 보는 화면(시장 지도, 뉴스 등)과 따로 둡니다.
 // 순서대로 전체 종목, 둘러보기(위기, 몰린 종목, 라운드별 흐름), 시상입니다.
-const RESULT = { stocks: '전체 종목', crisis: '위기', crowd: '몰린 종목', recap: '라운드별 흐름', result: '시상식', rank: '최종 순위' };
+const RESULT = { stocks: '전체 종목', crisis: '위기', crowd: '몰린 종목', recap: '라운드별 흐름', result: '시상식', awards: '오늘의 상', rank: '최종 순위' };
+const AWARDED = ['awards', 'rank']; // 시상식을 시작한 뒤에만 여는 탭
+const awardCards = (list = S.awards) => list.map((a) => `<div class="award"><span class="tag gold">${esc(a.title)}</span><b>${a.players.map((n) => `<span class="inline">${esc(n)}</span>`).join(', ')}</b><span class="small muted">${esc(a.text)}</span></div>`).join('');
 const REVEAL = 7800; // 시상식에서 1위까지 발표하는 데 걸리는 시간
 const assetRet = (id) => S.hist[id].at(-1) / S.hist[id][0] - 1;
 const shortName = (id) => esc(ASSET[id].short);

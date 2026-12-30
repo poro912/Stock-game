@@ -108,73 +108,12 @@ DO.guess = async ({ id }) => { if (await act(() => cmd('guess', { asset: id }), 
 
 // ---------- 눈높이와 관심 종목 (기기에 저장) ----------
 const store = { get: (k) => localStorage.getItem(SLOT + ':' + k), set: (k, v) => localStorage.setItem(SLOT + ':' + k, v) };
-const risky = () => (S.settings.leverage ? '공매도와 레버리지' : '공매도');
-const LEVELS = {
-  new: ['주식이 처음이에요', () => `업종별 목록과 쉬운 설명으로 시작합니다. ${risky()}는 숨겨 둡니다.`],
-  mid: ['조금 해 봤어요', () => `시장 지도로 시작합니다. ${risky()}는 필요할 때 켤 수 있습니다.`],
-  pro: ['잘 알아요', () => `많이 움직인 순서의 목록으로 시작하고, ${risky()}를 바로 씁니다.`],
-};
 let level = store.get('level'); let expert = store.get('expert') === '1';
 let watch = new Set(JSON.parse(store.get('watch') || '[]'));
 const pick = { group: 'all', region: '', risk: '', sort: '', q: '' };
 const opened = new Set();
 look = store.get('look') || 'map';
 
-// ---------- 튜토리얼: 닉네임을 정한 뒤 한 번 나오고, 도움말에서 다시 볼 수 있습니다 ----------
-let tour = null; // { step, buy }
-const touring = () => $('#sheet').open && !!$('#sheet .tour');
-const factors = () => [
-  ['뉴스', '크게', '가장 중요해요. 회사 뉴스 하나에 보통 10~25%쯤 움직여요. 거래가 끝난 뒤 가격에 반영돼요.' + (S.settings.falsePct ? ' 공개 뉴스는 가끔 오보라서 가격이 안 움직일 때도 있어요.' : '')],
-  ['같은 분야', '조금', '한 회사의 소식은 비슷한 회사에도 번져요. SK하이닉스가 좋으면 삼성전자도 오르기 쉬워요.'],
-  ...(S.settings.flowPct ? [['사람들의 매수·매도', `최대 ${S.settings.flowPct}%`, '많은 참가자가 사면 오르고, 많이 팔면 내려요. 마감 때 모아서 다음 라운드 시작 가격에 반영해요.']] : []),
-  ['위기', '아주 크게', '전염병이나 금융위기가 오면 주식 대부분이 내려요. 여파가 이어지다가 해소 소식이 나오면 반등해요.'],
-  ['작은 흔들림', '조금', '뉴스가 없어도 가격은 조금씩 움직여요. ‘변동 큼’ 종목일수록 많이 흔들려요.'],
-];
-const factorList = () => `<div class="factors">${factors().map(([t, s, d]) => `<div><div class="row between"><b>${t}</b><span class="tag">${s}</span></div><p class="small">${d}</p></div>`).join('')}</div>`;
-const newsText = () => (S.settings.falsePct ? '미니게임에서 이겨 받은 뉴스는 <b>언제나 사실</b>이에요. 모두에게 공개되는 뉴스에는 <b>가끔 오보</b>가 있고, 다음 라운드에 정정 보도가 나와요.' : '미니게임에서 이기면 받아요. 모두에게 공개되는 뉴스도 있어요. <b>언제나 사실</b>이에요.');
-const SOURCE_TEXT = {  advice: '상점에서 사요. <b>대체로 맞지만</b> 다섯 번에 한 번쯤 틀려요.', rumor: '상점에서 싸게 사요. <b>절반쯤은 거짓</b>이에요.' };
-const sourceList = () => `<div class="factors">${Object.keys(SOURCE).map((k) => `<div>${sourceTag({ source: k })}<p class="small">${k === 'news' ? newsText() : SOURCE_TEXT[k]}</p></div>`).join('')}</div><p class="small">틀린 정보로는 가격이 움직이지 않고, 라운드가 끝나면 정체가 밝혀져요. <b>${won(S.me.check.price)}원</b>을 내면 산 정보${S.settings.falsePct ? '나 공개 뉴스' : ''}가 사실인지 미리 확인할 수 있고, 지난 라운드 꼴찌는 정보 하나를 확인 결과까지 무료로 받아요.</p><p class="small"><b>부자일수록 정보를 얻기 어려워요.</b> 가진 자산이 많을수록 정보를 얻는 데 더 많은 돈이 들어요.${S.settings.topRest ? ' 큰손으로 소문나면 경쟁자들이 정보를 팔지 않아서 다음 라운드에는 상점을 쓸 수 없어요.' : ''}</p>`;
-const sourceStep = () => `<h2>정보를 얻는 방법</h2><p>미니게임에서 이기거나, ‘힌트’ 화면의 <b>정보 상점</b>에서 사거나, 다른 사람과 거래해요. 산 정보에는 거짓이 섞여 있어요.</p>${sourceList()}`;
-const capText = () => (S.settings.capPct < 100 ? `한 종목에는 내 자산의 ${S.settings.capPct}%까지만 넣을 수 있어요. ` : '');
-const liqTable = () => (S.settings.leverage ? `<table><tr><th>투자 방법</th><th>강제 청산되는 때</th></tr><tr><td>1배로 사기</td><td>없음</td></tr><tr><td>2배로 사기</td><td><span class="down">▼ 40%쯤 내리면</span></td></tr><tr><td>공매도 1배</td><td><span class="up">▲ 80%쯤 오르면</span></td></tr><tr><td>공매도 2배</td><td><span class="up">▲ 40%쯤 오르면</span></td></tr></table>` : '<table><tr><th>투자 방법</th><th>강제 청산되는 때</th></tr><tr><td>사기</td><td>없음</td></tr><tr><td>공매도</td><td><span class="up">▲ 80%쯤 오르면</span></td></tr></table>');
-const TOUR = [
-  () => `<h2>${esc(S.me.name)}님, 반가워요</h2><p>${won(S.settings.startCash)}원으로 투자해서 마지막에 <b>자산이 가장 많은 사람</b>이 이겨요. 모두 ${S.total}라운드이고, 라운드마다 이렇게 진행돼요.</p>
-    <ol class="steps"><li><b>준비</b><br>미니게임을 해요. 이기면 남들이 모르는 뉴스를 받아요.</li><li><b>거래</b><br>공개된 뉴스를 보고 시간 안에 사고팔아요. 이때 가격은 멈춰 있어요.</li><li><b>결과</b><br>라운드가 넘어가면 가격이 바뀌고 이익과 손해가 정해져요.</li></ol>`,
-  () => {
-    const b = tour.buy;
-    return `<h2>한 번 연습해 볼까요?</h2><p class="small muted">연습이라 실제 돈은 쓰지 않아요.</p><div class="own"><b class="small">뉴스</b><h3>연습전자, 새 휴대폰 예약 폭주</h3></div>
-    <div class="row between"><b>연습전자</b><b>${b === undefined ? '10,000원' : `11,500원 ${delta(0.15)}`}</b></div>
-    ${b === undefined ? '<p>좋은 소식이네요. 어떻게 할까요?</p><button class="btn buy" data-do="tourBuy" data-v="1">1억원어치 사기</button><button class="btn" data-do="tourBuy" data-v="">사지 않고 지켜보기</button>'
-      : `<p>${b ? `라운드가 넘어가자 1억원이 <b>1억 1,500만원</b>이 됐어요. ${signedWon(15e6)}을 벌었어요.` : '라운드가 넘어가자 가격이 올랐어요. 샀다면 1억원이 1억 1,500만원이 됐을 거예요.'}</p>
-      <div class="guide"><b>왜 올랐을까요?</b><div class="row between"><span>좋은 뉴스</span>${delta(0.12)}</div><div class="row between"><span>${S.settings.flowPct ? '많은 사람이 샀어요' : '작은 흔들림'}</span>${delta(0.03)}</div></div><p class="small muted">반대로 나쁜 뉴스가 나오면 가격이 내려 손해를 볼 수도 있어요.</p>`}`;
-  },
-  () => `<h2>가격은 무엇에 움직일까요?</h2>${factorList()}`,
-  sourceStep,
-  () => `<h2>강제 청산을 조심하세요</h2><p>${S.settings.leverage ? '더 크게 벌 수 있지만 위험한 방법도 있어요.' : '값이 내릴 때 버는 방법도 있지만, 크게 오르면 위험해요.'}</p>
-    <dl class="tourtabs"><dt>공매도</dt><dd>값이 내리면 벌고, 오르면 잃어요.</dd>${S.settings.leverage ? '<dt>레버리지</dt><dd>돈을 빌려 2배로 투자해요. 이익도 손해도 2배예요.</dd>' : ''}</dl>
-    <div class="own"><b>강제 청산이란?</b><p class="small">손해가 커져서 넣은 돈이 20% 이하로 남으면 투자가 <b>자동으로 끝나요.</b> 남은 돈만 돌려받고, 빚은 생기지 않아요.</p></div>
-    ${liqTable()}<p class="small muted">${S.settings.borrowPct ? '이자가 쌓이면 조금 더 일찍 청산돼요. ' : ''}정확한 가격은 주문할 때와 ‘내 투자’에 나와요.</p>`,
-  () => `<h2>화면은 이렇게 써요</h2><dl class="tourtabs"><dt>시장</dt><dd>뉴스를 보고 종목을 골라 사요. 업종별로 모아 볼 수 있어요.</dd><dt>내 투자</dt><dd>산 종목의 손익을 보고 팔아요.</dd><dt>힌트</dt><dd>받은 정보가 모여 있어요. ${S.settings.rumors ? '상점에서 정보를 사거나 ' : ''}다른 사람과 힌트를 거래할 수도 있어요.</dd><dt>순위</dt><dd>지금 몇 등인지 보고, 상황판에 이모지를 보내요.</dd></dl>
-    <div class="guide"><b>처음이라면 이렇게 해 보세요</b><p class="small">${capText() || '한 종목에 전부 넣지 말고 '}서너 곳에 나눠요. 잘못 샀어도 마감 전에 다시 팔면 손해가 없어요.</p></div>`,
-  () => `<h2>주식을 얼마나 아세요?</h2><p class="small muted">고른 답에 맞춰 첫 화면을 준비해 드려요. 나중에 도움말에서 바꿀 수 있어요.</p>${Object.entries(LEVELS).map(([k, [t, d]]) => `<button class="choice ${level === k ? 'on' : ''}" data-do="level" data-k="${k}"><b>${t}</b><span class="small">${d()}</span></button>`).join('')}`,
-];
-const steps = () => TOUR.filter((f) => f !== sourceStep || S.settings.rumors); // 소식통을 나누지 않는 게임에서는 그 설명을 뺍니다
-function tourSheet() {
-  const list = steps(); const n = tour.step; const last = n === list.length - 1;
-  openSheet(`<div class="stack tour"><div class="row between"><div class="dots" role="img" aria-label="${list.length}단계 중 ${n + 1}단계">${list.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>${store.get('tour') ? '<button class="link small" data-do="close">닫기</button>' : last ? '' : `<button class="link small" data-do="tourGo" data-n="${list.length - 1}">건너뛰기</button>`}</div>${list[n]()}
-    <div class="row tournav">${n ? `<button class="btn" data-do="tourGo" data-n="${n - 1}">이전</button>` : ''}${last ? '' : `<button class="btn main grow" data-do="tourGo" data-n="${n + 1}">${n === 1 && tour.buy === undefined ? '연습 건너뛰기' : '다음'}</button>`}</div></div>`, 'tall');
-  $('#sheet').scrollTop = 0;
-}
-function welcome() { order = null; tour = { step: 0 }; tourSheet(); }
-DO.tourGo = ({ n }) => { tour.step = Number(n); tourSheet(); };
-DO.tourBuy = ({ v }) => { tour.buy = !!v; tourSheet(); };
-DO.level = ({ k }) => {
-  level = k; store.set('level', k); store.set('tour', '1'); tour = null;
-  expert = k === 'pro'; store.set('expert', expert ? '1' : '');
-  look = k === 'mid' ? 'map' : 'list'; store.set('look', look);
-  Object.assign(pick, { group: 'all', region: '', risk: '', sort: k === 'pro' ? 'move' : '', q: '' });
-  closeSheet(); tab = 'market'; render(); scrollTo(0, 0);
-};
 DO.watch = ({ id }) => {
   if (!watch.delete(id)) watch.add(id);
   store.set('watch', JSON.stringify([...watch])); render();
@@ -188,6 +127,7 @@ function crisisBars() {
     + (on.length ? `<div class="crisisbar"><b>위기 ${on.length > 1 ? `${on.length}개 ` : ''}진행 중: ${names(on)}</b><p class="small">여파가 언제 끝날지 모릅니다. 해소 소식이 나오면 크게 내린 업종부터 반등하곤 합니다.</p></div>` : '');
 }
 // ---------- 전체 공개 뉴스 ----------
+const trendCard = () => (S.phase !== 'closed' && trendsAt(S.round).length ? `<section class="card stack"><h3>외국인·기관·개미의 움직임</h3>${trendsAt(S.round).map((t) => `<div class="row between"><span>${trendTag(t)} ${trendText(t)}</span><button class="btn tiny" data-do="group" data-k="${esc(t.group)}">종목 보기</button></div>`).join('')}<p class="small muted">외국인과 기관은 대체로 맞고, 개미는 자주 틀려요. 가격 영향은 최대 ${META.trendMax}%로 뉴스보다 작아요.</p></section>` : '');
 const bulletin = () => (S.bulletins.length ? `<section class="card newsbox"><b class="small">전체 공개 뉴스</b>${S.bulletins.map((n) => ({ ...S.me.inbox.find((x) => x.id === n.id), ...n })).map((n) => `<article><div class="row">${sourceTag(n)}${crisisTag(n)}${truthTag(n)}</div><h3>${esc(n.title)}</h3>${n.body ? `<p class="small">${esc(n.body)}</p>` : ''}<div>${moveChips(n.moves)}</div>${relatedChips(n)}${checkButton(n)}</article>`).join('')}</section>` : '');
 
 // ---------- 시장: 분류, 검색, 정렬 ----------
@@ -198,7 +138,7 @@ const SORTS = { '': '기본 순서', move: '많이 움직인 순', up: '많이 �
 const ownValue = (id) => S.me.positions.filter((o) => o.asset === id).reduce((t, o) => t + o.value, 0);
 function assetRow(a) {
   const own = ownValue(a.id);
-  return `<button class="asset" data-do="asset" data-id="${a.id}"><span><b>${watch.has(a.id) ? '★ ' : ''}${esc(a.name)}</b><br>${own ? `<b class="tag gold">보유 ${won(own)}원</b>` : riskTag(a)}</span>${spark(lastQuarter(a.id))}<span class="n"><b>${num(priceOf(a.id))}원</b><br><span class="small">${delta(lastRet(a.id))}</span></span>${expert ? '' : `<span class="small muted about">${esc(a.desc)}</span>`}</button>`;
+  return `<button class="asset" data-do="asset" data-id="${a.id}"><span><b>${watch.has(a.id) ? '★ ' : ''}${esc(a.name)}</b><br>${own ? `<b class="tag gold">보유 ${won(own)}원</b>` : riskTag(a)}</span>${miniSpark(lastQuarter(a.id))}<span class="n"><b>${num(priceOf(a.id))}원</b><br><span class="small">${delta(lastRet(a.id))}</span></span>${expert ? '' : `<span class="small muted about">${esc(a.desc)}</span>`}</button>`;
 }
 function assetList() {
   const q = pick.q.trim().toLowerCase();
@@ -224,7 +164,7 @@ function marketTab() {
   const select = (k, label, opts) => `<select data-pick="${k}" aria-label="${label}" class="${pick[k] ? 'on' : ''}">${Object.entries(opts).map(([v, t]) => `<option value="${v}" ${pick[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const switcher = `<div class="row between"><div class="seggroup grow"><button class="${look === 'map' ? 'on' : ''}" data-do="look" data-k="map">시장 지도</button><button class="${look === 'list' ? 'on' : ''}" data-do="look" data-k="list">종목 목록</button></div><button class="btn tiny" data-do="beginner">도움말</button></div>`;
   const chips = [['all', '전체'], ['watch', `관심 ${watch.size || ''}`], ['own', '보유'], ...META.groups.map((g) => [g.name, g.name])];
-  return `${PHASE_TIP[S.phase] ? `<div><p class="muted">${PHASE_TIP[S.phase]}${S.phase === 'briefing' && S.me.shop ? ' ‘힌트’의 정보 상점에서 살 수도 있습니다.' : ''}</p>${S.phase === 'closed' ? '' : '<button class="link small" data-do="welcome">튜토리얼 다시 보기</button>'}${S.me.hist.length > 1 ? ' <button class="link small" data-do="paper">지난 신문 보기</button>' : ''}</div>` : ''}${bulletin()}${S.phase === 'closed' ? flowCard() : ''}${guessCard()}${switcher}
+  return `${PHASE_TIP[S.phase] ? `<div><p class="muted">${PHASE_TIP[S.phase]}${S.phase === 'briefing' && S.me.shop ? ' ‘힌트’의 정보 상점에서 살 수도 있습니다.' : ''}</p>${S.phase === 'closed' ? '' : '<button class="link small" data-do="welcome">튜토리얼 다시 보기</button>'}${S.me.hist.length > 1 ? ' <button class="link small" data-do="paper">지난 신문 보기</button>' : ''}</div>` : ''}${bulletin()}${trendCard()}${S.phase === 'closed' ? flowCard() : ''}${guessCard()}${switcher}
     ${look === 'map' ? `<div class="phonemap"><div class="map" id="map"></div>${mapLegend()}</div><p class="small muted">칸을 누르면 회사 설명을 보고 투자할 수 있습니다. 업종 이름을 누르면 그 업종만 모아 봅니다.</p>`
     : `<input id="search" type="search" autocomplete="off" aria-label="종목 검색" placeholder="회사나 낱말 검색 (예: 비행기)" value="${esc(pick.q)}"><div class="filters" id="chips">${chips.map(([k, t]) => `<button class="btn tiny ${pick.group === k ? 'on' : ''}" aria-pressed="${pick.group === k}" data-do="group" data-k="${esc(k)}">${esc(t)}</button>`).join('')}</div>
     <div class="picks">${select('region', '지역', { '': '국내·해외', kr: '국내', us: '해외', fund: '펀드' })}${select('risk', '성격', { '': '모든 성격', ...RISK })}${select('sort', '정렬', SORTS)}</div><div class="stack" id="assetlist">${assetList()}</div>`}
@@ -238,22 +178,6 @@ document.addEventListener('change', (e) => { const k = e.target.dataset?.pick; i
 document.addEventListener('input', (e) => { if (e.target.id === 'search') { pick.q = e.target.value; $('#assetlist').innerHTML = assetList(); } });
 document.addEventListener('compositionend', () => { composing = false; if (renderLater) setTimeout(render); });
 document.addEventListener('compositionstart', () => { composing = true; });
-DO.beginner = () => {
-  order = null;
-  openSheet(`<div class="stack"><h2>도움말</h2><button class="btn gold" data-do="welcome">튜토리얼 다시 보기</button><h3>가격을 움직이는 것</h3>${factorList()}${S.settings.rumors ? `<h3>정보의 믿을 만한 정도</h3>${sourceList()}` : ''}${[
-    ['주식', '회사의 작은 조각이에요. 회사가 잘되면 값이 오르고, 어려워지면 내려요. 쌀 때 사서 비쌀 때 팔면 이익이에요.'],
-    ['펀드', '여러 주식을 조금씩 담은 묶음이에요. 무엇을 살지 모르겠다면 펀드로 시작해 보세요.'],
-    ['안정적, 보통, 변동 큼', '뉴스가 없을 때도 가격이 얼마나 출렁이는지를 뜻해요. 처음이라면 ‘안정적’ 종목을 섞어 보세요.'],
-    ['공매도', '값이 내릴 것 같을 때 하는 투자예요. 내리면 이익, 오르면 손해예요.'],
-    ...(S.settings.capPct < 100 ? [['투자 한도', `${capText()}이미 산 종목이 올라 한도를 넘어도 팔 필요는 없고, 더 살 수만 없어요.`]] : []),
-    ...(S.settings.leverage ? [['레버리지 2배', '돈을 빌려 두 배로 투자해요. 이익도 손해도 두 배이고, 라운드마다 이자를 내요.']] : []),
-    ['강제 청산', !S.settings.leverage ? '공매도에서 손해가 커져 넣은 돈이 20% 이하로 남으면 투자가 자동으로 끝나요. 80%쯤 오르면 청산돼요. 산 주식에는 없고, 빚도 생기지 않아요.' : '공매도나 레버리지에서 손해가 커져 넣은 돈이 20% 이하로 남으면 투자가 자동으로 끝나요. 공매도 1배는 80%쯤, 2배는 40%쯤 오르면, 2배로 산 주식은 40%쯤 내리면 청산돼요. 1배로 산 주식에는 없고, 빚도 생기지 않아요.'],
-    ['이기는 방법', '그래프 모양보다 뉴스가 중요해요. 뉴스를 읽고 좋아질 회사를 사되, 서너 곳에 나누면 덜 위험해요.'],
-  ].map(([t, d]) => `<div><h3>${t}</h3><p class="small">${d}</p></div>`).join('')}<button class="btn" data-do="levelOpen">눈높이 바꾸기</button><button class="btn main" data-do="close">닫기</button></div>`);
-};
-DO.welcome = welcome;
-DO.levelOpen = () => { tour = { step: steps().length - 1 }; tourSheet(); };
-
 function mineTab() {
   const m = S.me; const open = S.phase === 'trading';
   const pnl = m.positions.reduce((t, o) => t + o.pnl, 0); const invested = m.positions.reduce((t, o) => t + o.value, 0);
@@ -361,11 +285,12 @@ let resPage = 'me'; // 결과 화면에서 보고 있는 탭
 DO.resPage = ({ k }) => { resPage = k; render(); scrollTo(0, 0); };
 function resultTab() {
   const r = S.ranking?.find((x) => x.id === S.me.id);
-  const mine = (S.awards || []).filter((a) => a.player === S.me.name);
+  const mine = (S.awards || []).filter((a) => !a.asset && a.players.includes(S.me.name));
   const page = {
     me: () => (!r ? `<section class="card stack"><h1>게임이 끝났습니다</h1><p>${won(S.me.hist[0])}원으로 시작해 <b>${won(S.me.equity)}원</b>이 됐습니다. 수익률은 ${delta(S.me.equity / S.me.hist[0] - 1)}입니다.</p><p>순위는 잠시 뒤 시상식에서 공개됩니다. 그동안 위의 탭에서 게임을 되돌아보세요.</p></section>
     <section class="card stack"><h2>수익률 그래프</h2><div id="legend"></div><div id="retchart"></div></section>` : `<section class="card stack"><h1>${r.rank}위로 마쳤습니다</h1><p>${won(S.me.hist[0])}원으로 시작해 <b>${won(r.equity)}원</b>이 됐습니다. 수익률은 ${delta(r.ret)}입니다.</p>${mine.map((a) => `<p><span class="tag gold">${esc(a.title)}</span> ${esc(a.text)}</p>`).join('')}</section>
     <section class="card stack"><h2>수익률 그래프</h2><div id="legend"></div><div id="retchart"></div></section>
+    <section class="card stack"><h2>오늘의 상</h2><div class="awards">${awardCards()}</div></section>
     <section class="card"><h2>최종 순위</h2>${rankRows()}</section>`),
     stocks: () => `<section class="card stack"><h2>전체 종목 변화</h2><p class="small muted">${stockNote()} 누르면 종목 설명과 자세한 그래프를 볼 수 있습니다.</p>${stockGrid()}</section>`,
     crisis: () => (S.recap.crises.length ? S.recap.crises.map((c, i) => `<section class="card stack">${crisisCards().split('</article>')[i]}</article>${crisisSectors(c)}</section>`).join('') : `<section class="card">${crisisCards()}</section>`),
@@ -396,6 +321,7 @@ function settle() {
     ${g?.winners.includes(S.me.id) ? `<p><span class="tag gold">급등주 적중</span> 상금 ${won(g.bonus)}원을 받았습니다.</p>` : ''}
     ${S.me.resting && live ? '<div class="own"><b>큰손으로 소문났어요!</b><p class="small">경쟁자들이 정보를 팔지 않으려고 해요. 이번 라운드에는 정보 상점을 쓸 수 없어요.</p></div>' : ''}
     ${S.me.ticket && live ? '<div class="own"><b>무료 정보권을 받았어요</b><p class="small">정보 상점에서 정보 하나를 확인 결과까지 무료로 받아요.</p></div>' : ''}
+    ${S.me.capPct > S.settings.capPct && live ? `<div class="own"><b>이번 라운드 투자 한도는 ${S.me.capPct}%예요</b><p class="small">등수가 낮을수록 한도가 늘어나요. 기본은 ${S.settings.capPct}%예요. 많이 넣을수록 손해도 커질 수 있어요.</p></div>` : ''}
     <button class="btn main" data-do="paper">신문 보기</button><button class="btn" data-do="close">닫기</button></div>`);
 }
 // 지난 라운드의 소식과 시세를 신문 한 장으로 요약합니다
@@ -415,6 +341,7 @@ function paper() {
     <section class="quotes">${quotes('많이 오른 종목', moves.slice(0, 3))}${quotes('많이 내린 종목', moves.slice(-3).reverse())}</section>
     ${rest.length ? `<section><h4>그 밖의 소식</h4><ul>${rest.map((n) => `<li>${n.crisis ? crisisTag(n) + ' ' : ''}${esc(n.title)}</li>`).join('')}</ul></section>` : ''}
     ${crowd.length ? `<section><h4>사람들의 매매가 준 영향</h4>${crowd.map(flowRow).join('')}</section>` : ''}
+    ${trendsAt(round).length ? `<section><h4>외국인·기관·개미의 결과</h4>${trendsAt(round).map(trendRow).join('')}</section>` : ''}
     ${gossip.length ? `<section><h4>사실이 아니었던 소문과 조언</h4><ul>${gossip.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul></section>` : ''}
     ${S.bulletins.length ? `<section class="today"><h4>오늘 들어온 소식</h4><ul>${S.bulletins.map((n) => `<li><b>${esc(n.title)}</b></li>`).join('')}</ul></section>` : ''}
     <button class="btn main" data-do="close">신문 덮기</button></div>`, 'tall');
@@ -478,7 +405,7 @@ function summary() {
   const b = $('#buy'); const typed = Number(order.value) > 0;
   const why = !typed ? (orderMode === 'won' ? '금액을 입력하세요' : '수량을 입력하세요') : q < 1 ? `한 주 값(${num(Math.ceil(p / order.lev))}원)보다 적습니다` : cost > cash ? '현금이 부족합니다' : cost > room() ? (room() > 0 ? `이 종목에는 ${won(room())}원까지 넣을 수 있습니다` : '이 종목은 한도까지 투자했습니다') : '';
   b.disabled = !!why; b.textContent = why || `${num(q)}주 ${order.dir > 0 ? '사기' : '공매도하기'}`;
-  $('#sum').innerHTML = `<div class="row between"><span>남은 현금</span><span>${won(cash)}원${q && cost <= cash ? ` → <b>${won(cash - cost)}원</b>` : ''}</span></div>${S.settings.capPct < 100 ? `<div class="row between"><span>이 종목 한도 (자산의 ${S.settings.capPct}%)</span><span>${won(room())}원 남음</span></div>` : ''}${q ? `<div class="row between"><span>실제 투자금</span><b>${num(cost)}원</b></div>
+  $('#sum').innerHTML = `<div class="row between"><span>남은 현금</span><span>${won(cash)}원${q && cost <= cash ? ` → <b>${won(cash - cost)}원</b>` : ''}</span></div>${S.me.capPct < 100 ? `<div class="row between"><span>이 종목 한도 (자산의 ${S.me.capPct}%)</span><span>${won(room())}원 남음</span></div>` : ''}${q ? `<div class="row between"><span>실제 투자금</span><b>${num(cost)}원</b></div>
     <div class="row between"><span>가격이 10% 오르면</span><b class="${order.dir > 0 ? 'up' : 'down'}">${signedWon(order.dir * swing)}</b></div><div class="row between"><span>가격이 10% 내리면</span><b class="${order.dir > 0 ? 'down' : 'up'}">${signedWon(-order.dir * swing)}</b></div>` : ''}
     ${danger && q ? `<div class="row between"><span>강제 청산 가격</span><span>${num(p * (1 - (order.dir * 0.8) / order.lev))}원${order.dir > 0 ? ' 이하' : ' 이상'}</span></div><div class="row between"><span>라운드마다 이자</span><span>${won((q * p * (order.dir < 0 ? 1 : 0.5) * S.settings.borrowPct) / 100)}원</span></div><p class="muted">강제 청산은 그래프 중간 가격이 아니라 분기 마감 가격으로만 판단합니다.</p>` : ''}`;
 }
@@ -487,7 +414,7 @@ DO.side = ({ dir, lev }) => { if (dir) order.dir = Number(dir); if (lev) order.l
 DO.expert = () => { expert = !expert; store.set('expert', expert ? '1' : ''); order.dir = 1; order.lev = 1; assetSheet(); };
 DO.mode = () => { const q = orderQty(); const p = priceOf(order.id); orderMode = orderMode === 'won' ? 'qty' : 'won'; store.set('mode', orderMode); order.value = q ? (orderMode === 'qty' ? q : Math.ceil((q * p) / order.lev / 1e4)) : ''; assetSheet(); };
 // 한 종목 투자 한도에서 남은 돈. 서버의 roomFor와 같은 계산입니다.
-const room = () => (S.settings.capPct >= 100 ? Infinity : Math.max(0, Math.floor((S.me.equity * S.settings.capPct) / 100) - S.me.positions.filter((o) => o.asset === order.id).reduce((t, o) => t + o.value, 0)));
+const room = () => (S.me.capPct >= 100 ? Infinity : Math.max(0, Math.floor((S.me.equity * S.me.capPct) / 100) - S.me.positions.filter((o) => o.asset === order.id).reduce((t, o) => t + o.value, 0)));
 const maxOrder = () => { const can = Math.min(S.me.cash, room()); return orderMode === 'won' ? Math.floor(can / 1e4) : Math.floor((can * order.lev) / priceOf(order.id)); };
 DO.add = ({ v }) => setOrder(Math.min(maxOrder(), (Number(order.value) || 0) + Number(v)));
 DO.ratio = ({ p }) => setOrder(Math.floor((maxOrder() * p) / 100));

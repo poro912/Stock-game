@@ -4,7 +4,6 @@ let local = null; // 상황판에서 직접 고른 화면. 진행자가 화면�
 let back = ''; // 결과창에서 종목을 눌렀을 때 돌아갈 탭
 let turn = 0; let boardKey = ''; let reveal = 0; let revealTimers = [];
 const NAMES = { auto: '자동', market: '시장 지도', chart: '그래프', rank: '순위', holdings: '투자 현황', flow: '매매 추세', news: '뉴스' }; // 게임을 진행하면서 보는 화면
-const AFTER = ['result', 'stocks', 'crisis', 'crowd', 'recap']; // 게임이 끝난 뒤에만 나오는 화면
 const TITLE = { lobby: '참가자를 기다리고 있습니다', market: '한눈에 보는 시장 지도', chart: '종목 그래프', rank: '투자자 순위', holdings: '누가 어디에 투자했을까', flow: '사람들이 사고판 종목', news: '뉴스 속보', result: '최종 결과' };
 const ROTATE = { briefing: ['news', 'market', 'flow', 'rank', 'chart'], trading: ['news', 'market', 'chart', 'rank', 'holdings'], closed: ['flow', 'holdings'], finished: Object.keys(RESULT) };
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -12,10 +11,10 @@ const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize
 function current() {
   const want = local || S.board.view;
   if (S.phase === 'lobby') return want === 'auto' ? 'lobby' : want;
-  if (AFTER.includes(want) && S.phase !== 'finished') return 'market';
-  if (S.phase === 'finished' && !S.ranking && ['result', 'rank'].includes(want)) return 'stocks'; // 시상식 전
+  if ((want in RESULT && want !== 'rank') && S.phase !== 'finished') return 'market';
+  if (S.phase === 'finished' && !S.ranking && (want === 'result' || AWARDED.includes(want))) return 'stocks'; // 시상식 전
   if (want !== 'auto') return want;
-  const list = ROTATE[S.phase].filter((v) => (!['rank', 'result'].includes(v) || S.ranking) && (v !== 'holdings' || (S.holdings && Object.keys(S.holdings).length)) && (v !== 'flow' || S.flow?.items.length) && (v !== 'news' || S.bulletins.length || (S.phase === 'briefing' && S.news.length)));
+  const list = ROTATE[S.phase].filter((v) => (!['rank', 'result', 'awards'].includes(v) || S.ranking) && (v !== 'holdings' || (S.holdings && Object.keys(S.holdings).length)) && (v !== 'flow' || S.flow?.items.length) && (v !== 'news' || S.bulletins.length || (S.phase === 'briefing' && S.news.length)));
   return list[turn % list.length];
 }
 function onState(old) {
@@ -59,16 +58,18 @@ const V = {
   news: () => {
     const round = Math.max(0, ...S.news.map((n) => n.round));
     const card = (n, live) => `<article><div class="row"><span class="tag ${live ? 'gold' : ''}">${live ? '이번 라운드' : roundName(n.round)}</span>${sourceTag(n)}${crisisTag(n)}${wrongTag(n)}</div><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}<div>${n.fake ? '' : effectChips(n.effects)}</div></article>`;
-    const old = S.news.filter((n) => n.round === round);
-    const list = [...S.bulletins.map((n) => card(n, true)), ...(S.phase === 'trading' && S.bulletins.length ? [] : [...old.filter(misreport).map((n) => `<article class="fixed"><div class="row"><span class="tag">${roundName(n.round)}</span><span class="tag fixtag">정정 보도</span></div><h2>${esc(correction(n))}</h2><p>${CORRECTION}</p></article>`), ...old.filter((n) => !misreport(n)).map((n) => card(n))])].slice(0, 10);
+    const old = S.news.filter((n) => n.round === round).sort((a, b) => !!b.crisis - !!a.crisis || (b.source === 'news') - (a.source === 'news'));
+    const live = trendsAt(S.round); const trend = live.length && S.phase !== 'finished' ? [`<article><div class="row"><span class="tag gold">이번 라운드</span><span class="tag">시장 움직임</span></div>${live.map((t) => `<h2>${trendTag(t)} ${trendText(t)}</h2>`).join('')}<p>외국인과 기관은 대체로 맞고, 개미는 자주 틀립니다.</p></article>`] : [];
+    const list = [...S.bulletins.map((n) => card(n, true)), ...trend, ...(S.phase === 'trading' && S.bulletins.length ? [] : [...old.filter(misreport).map((n) => `<article class="fixed"><div class="row"><span class="tag">${roundName(n.round)}</span><span class="tag fixtag">정정 보도</span></div><h2>${esc(correction(n))}</h2><p>${CORRECTION}</p></article>`), ...old.filter((n) => !misreport(n)).map((n) => card(n))])].slice(0, 6); // 여섯 건까지만 보여 여유를 둡니다. 나머지는 휴대폰의 신문에 있습니다
     return list.length ? `<div class="view bnews ${list.length <= 4 ? 'few' : ''}">${list.join('')}</div>` : '<p class="empty" style="font-size:2rem">게임을 시작하면 전체 공개 뉴스가 나타납니다.</p>';
   },
   result: () => {
     const r = S.ranking; const step = (i, at) => (r[i] ? `<div class="step s${i + 1} ${reveal >= at ? '' : 'wait'}"><span class="big">${r[i].rank}</span><b>${esc(r[i].name)}</b><span class="sub">${won(r[i].equity)}원</span><span class="sub"><b>${pct(r[i].ret)}</b></span></div>` : '<div></div>');
     const rest = r.slice(3, 42); const cols = split(rest.length, 13); const done = reveal >= 3;
-    return `<div class="view" style="grid-template-columns:1fr 1.25fr"><div class="view" style="grid-template-rows:minmax(0,1.25fr) minmax(0,1fr)"><div class="podium">${step(1, 2)}${step(0, 3)}${step(2, 1)}</div><section class="panel" ${done ? '' : 'style="visibility:hidden"'}><h2>오늘의 칭호</h2><div class="awards">${S.awards.map((a) => `<div><span class="tag gold">${esc(a.title)}</span> <b>${esc(a.player)}</b><br><span class="muted">${esc(a.text)}</span></div>`).join('')}</div></section></div>
+    return `<div class="view" style="grid-template-columns:1fr 1.25fr"><div class="view" style="grid-template-rows:minmax(0,1.25fr) minmax(0,1fr)"><div class="podium">${step(1, 2)}${step(0, 3)}${step(2, 1)}</div><section class="panel" ${done ? '' : 'style="visibility:hidden"'}><div class="row between"><h2>오늘의 상</h2><span class="muted">모두 ${S.awards.length}개는 ‘오늘의 상’ 화면에</span></div><div class="awards">${awardCards(spotlight())}</div></section></div>
       <div class="view" ${done ? '' : 'style="visibility:hidden"'}><div class="view" style="grid-template-rows:${rest.length ? 'minmax(0,1.3fr) minmax(0,1fr)' : '1fr'}"><section class="panel"><h2>수익률 그래프</h2><div id="leg"></div><div class="fill" id="c2"></div></section>${rest.length ? `<section class="panel"><div class="bcols" style="${grid(rest.length, cols)}">${rest.map((x) => rankRow(x, 4)).join('')}</div>${r.length > 42 ? '<p class="muted">43위부터는 ‘순위’ 화면에서 볼 수 있습니다.</p>' : ''}</section>` : ''}</div></div></div>`;
   },
+  awards: () => `<div class="view awards all">${awardCards()}</div>`,
   stocks: () => `<div class="view" style="grid-template-rows:minmax(0,1fr) auto">${stockGrid()}<p style="font-size:1.2rem">${stockNote()}</p></div>`,
   crisis: () => {
     const one = crisisCards().split('</article>').filter((x) => x.includes('<article')); const n = S.recap.crises.length;
@@ -86,6 +87,13 @@ const V = {
       ${S.settings.flowPct ? '<p style="font-size:1.2rem">몰린 종목의 숫자는 사람들의 매매가 가격에 준 영향입니다.</p>' : ''}</section></div>`;
   },
 };
+// 시상식 옆에는 단상에 오르지 못한 사람의 상을 먼저 보여 줍니다
+function spotlight() {
+  const podium = new Set(S.ranking.slice(0, 3).map((r) => r.name)); const seen = new Set();
+  const score = (a) => (a.asset ? 3 : a.players.every((n) => podium.has(n)) ? 2 : a.players.every((n) => seen.has(n)) ? 1 : 0);
+  const list = S.awards.map((a) => { const s = score(a); a.players.forEach((n) => seen.add(n)); return [s, a]; });
+  return list.sort((x, y) => x[0] - y[0]).slice(0, 6).map((x) => x[1]);
+}
 const rankRow = (r, cols) => `<div class="brow" style="font-size:${cols > 2 ? 1.1 : cols > 1 ? 1.25 : 1.5}rem"><b style="width:2.2rem;text-align:right">${r.rank}</b><span class="nm grow">${esc(r.name)}</span>${r.move && S.phase !== 'finished' && cols < 3 ? `<span class="muted" style="font-size:.8em">${r.move > 0 ? '↑' : '↓'}${Math.abs(r.move)}</span>` : ''}${cols < 4 ? `<span class="n">${won(r.equity)}원</span>` : ''}<span class="n" style="min-width:5.2em">${delta(r.ret)}</span></div>`;
 function chartAsset() {
   if (local === 'chart' && localAsset) return localAsset;
@@ -103,7 +111,7 @@ function render() {
   const sel = local || S.board.view; const over = S.phase === 'finished'; const detail = over && v === 'chart' && back;
   const results = over && (detail || v in RESULT); // 결과창인지, 끝난 뒤 진행 화면을 다시 보는 중인지
   const on = detail ? back : v;
-  $('#top').innerHTML = results ? `<h1>결과</h1>${v === 'result' && reveal < 3 ? '<span class="st">시상식</span>' : `<nav class="restabs">${Object.entries(RESULT).filter(([k]) => S.ranking || k !== 'rank').map(([k, t]) => `<button ${k === 'result' && !S.ranking ? 'disabled title="진행자가 시상식을 시작하면 열립니다"' : ''} class="${on === k ? 'on' : ''}" aria-pressed="${on === k}" data-do="view" data-k="${k}">${t}</button>`).join('')}</nav>`}` : `<h1>${S.phase === 'finished' ? '게임 종료' : S.round ? esc(S.label) : '주식 게임'}</h1><span class="st">${S.round && S.phase !== 'finished' ? `${S.total}라운드 중 ${S.round}번째, ${PHASE[S.phase]}` : ''}</span><span class="st" style="color:var(--ink);font-weight:700">${TITLE[v]}</span>${over ? '<button class="btn gold" style="margin-left:auto;font-size:1.3rem" data-do="view" data-k="stocks">결과창으로 돌아가기</button>' : ''}${over ? '' : [false, true].map((done) => { const l = S.crises.filter((c) => c.over === done); return l.length ? `<span class="crisisbar ${done ? 'over' : ''}">${done ? '위기 해소' : `위기 ${l.length > 1 ? `${l.length}개 ` : ''}진행 중`}: ${esc(l.map((c) => c.name).join(', '))}</span>` : ''; }).join('')}<span class="clock" data-clock></span>`;
+  $('#top').innerHTML = results ? `<h1>결과</h1>${v === 'result' && reveal < 3 ? '<span class="st">시상식</span>' : `<nav class="restabs">${Object.entries(RESULT).filter(([k]) => S.ranking || !AWARDED.includes(k)).map(([k, t]) => `<button ${k === 'result' && !S.ranking ? 'disabled title="진행자가 시상식을 시작하면 열립니다"' : ''} class="${on === k ? 'on' : ''}" aria-pressed="${on === k}" data-do="view" data-k="${k}">${t}</button>`).join('')}</nav>`}` : `<h1>${S.phase === 'finished' ? '게임 종료' : S.round ? esc(S.label) : '주식 게임'}</h1><span class="st">${S.round && S.phase !== 'finished' ? `${S.total}라운드 중 ${S.round}번째, ${PHASE[S.phase]}` : ''}</span><span class="st" style="color:var(--ink);font-weight:700">${TITLE[v]}</span>${over ? '<button class="btn gold" style="margin-left:auto;font-size:1.3rem" data-do="view" data-k="stocks">결과창으로 돌아가기</button>' : ''}${over ? '' : [false, true].map((done) => { const l = S.crises.filter((c) => c.over === done); return l.length ? `<span class="crisisbar ${done ? 'over' : ''}">${done ? '위기 해소' : `위기 ${l.length > 1 ? `${l.length}개 ` : ''}진행 중`}: ${esc(l.map((c) => c.name).join(', '))}</span>` : ''; }).join('')}<span class="clock" data-clock></span>`;
   const f = S.feed.slice(-3).reverse().map((x) => x.text);
   $('#feed').textContent = f.length ? f.join('   /   ') : '게임에 나오는 가격과 뉴스는 모두 지어낸 내용입니다.';
   $('#views').innerHTML = results ? (detail ? `<button class="btn gold" data-do="view" data-k="${back}">${RESULT[back]}으로 돌아가기</button>` : '') + '<button class="btn" data-do="view" data-k="market">진행 화면 보기</button>' : Object.entries(NAMES).filter(([k]) => !over || !(['auto', 'rank'].includes(k) || (k === 'holdings' && !S.holdings))).map(([k, t]) => `<button class="btn ${sel === k ? 'on' : ''}" data-do="view" data-k="${k}">${t}</button>`).join('');
@@ -126,7 +134,7 @@ DO.view = ({ k }) => { local = k; localAsset = ''; back = ''; turn = 0; revealTi
   $('#stage').dataset.key = ''; render(); };
 function draw() {
   const size = Math.max(11, rem() * 1.15);
-  if ($('#map')) marketMap($('#map'), { head: rem() * 1.15, max: rem() * 3.4, min: rem() * 0.8 });
+  if ($('#map')) marketMap($('#map'), { head: rem() * 1.15, max: rem() * 2.3, min: rem() * 0.85, gap: rem() * 1.1 });
   const c1 = $('#c1');
   if (c1) priceChart(c1, { id: chartAsset(), height: c1.clientHeight, size });
   const c2 = $('#c2');

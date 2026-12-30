@@ -612,3 +612,77 @@ test('오보: 가격이 움직이지 않고, 진행자만 알고, 확인할 수 
   assert.ok(g.publicState().bulletins.some((n) => n.title === '직접 쓴 오보')); for (const v of [-1, 51, 'x']) assert.throws(() => g.setSettings({ falsePct: v }));
   const [h] = setup({ falsePct: 50 }, ['가']); assert.ok(h.meView(h.players()[0]).inbox.every((n) => !n.checkable)); // 정보 상점을 닫으면 확인도 닫힘
 });
+
+test('화면 파일에 같은 이름의 함수나 변수가 두 번 나오지 않는다', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../public', f), 'utf8');
+  for (const page of ['player.js', 'board.js', 'admin.js']) {
+    const names = ['candles.js', 'common.js', ...(page === 'player.js' ? ['tutorial.js'] : []), page].flatMap((f) => [...read(f).matchAll(/^(?:async )?(?:function|const|let) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], page);
+  }
+});
+
+test('외국인·기관·개미: 꺼져 있으면 아무것도 바뀌지 않고, 켜면 방향만 먼저 알린다', () => {
+  const run = (patch) => { let x = 7; const g = new Game(null, () => (x = (x * 16807) % 2147483647) / 2147483647); g.setSettings(patch); g.join('가'); g.start(); return g; };
+  const off = run({ trend: 'off' }); assert.equal(off.s.trends, undefined); assert.deepEqual(off.publicState().trends, []);
+  const g = run({ trend: 'on', years: 6 }); const hits = {}; const M = require('../lib/market');
+  while (g.s.phase !== 'finished') {
+    const r = g.s.round; const now = g.s.trends.filter((x) => x.round === r);
+    assert.ok(now.length >= 1 && now.length <= 2); assert.equal(new Set(now.map((x) => x.group)).size, now.length);
+    if (r === 1) assert.ok(now.every((x) => x.who !== 'ant'));
+    for (const x of now) assert.ok(Math.abs(x.pct) >= 5.5 && Math.abs(x.pct) <= 8, x.pct);
+    // 참가자에게 가는 내용 어디에도 이번 결과가 없어야 합니다
+    assert.ok(g.publicState().trends.filter((x) => x.round === r).every((x) => !('pct' in x)));
+    const a = M.STOCKS.find((s) => s.group === now[0].group); const withT = g.nextPrices()[a.id]; const keep = g.s.trends; g.s.trends = []; const without = g.nextPrices()[a.id]; g.s.trends = keep;
+    if (Math.abs(withT / g.price(a.id)) < 1.85 && withT / g.price(a.id) > 0.42) assert.ok(Math.abs(withT / without - 1 - now[0].pct / 100) < 0.012);
+    g.openTrading(); assert.ok(g.publicState().trends.filter((x) => x.round === r).every((x) => !('pct' in x)));
+    g.close(); g.next(); assert.ok(g.publicState().trends.filter((x) => x.round === r).every((x) => 'pct' in x));
+  }
+  for (let i = 0; i < 400; i++) { g.s.round = 5; g.makeTrends(); }
+  for (const x of g.s.trends) (hits[x.who] ??= []).push(x.up === x.pct > 0);
+  for (const [k, l] of Object.entries(hits)) assert.ok(Math.abs(l.filter(Boolean).length / l.length - M.TRENDS[k].hit) < 0.12, k);
+  assert.throws(() => g.setSettings({ trend: 'x' }));
+  const old = new Game(JSON.parse(JSON.stringify({ ...off.s, trends: undefined }))); assert.deepEqual(old.publicState().trends, []);
+});
+
+test('한도 완화: 등수가 낮을수록 조금씩 늘고, 거래 중에는 바뀌지 않는다', () => {
+  const g = new Game(null); g.setSettings({ capPct: 30, capEase: 20, guessPct: 0, falsePct: 0 }); const ps = '가나다라마바사아자차카'.split('').map((n) => g.join(n)); g.start();
+  assert.ok(ps.every((p) => g.capOf(p) === 30)); // 첫 라운드는 모두 같습니다
+  g.openTrading(); g.close(); g.next();
+  ps.forEach((p, i) => { p.cash = 2e9 - i * 1e8; p.hist[p.hist.length - 1] = p.cash; });
+  assert.deepEqual(ps.map((p) => g.capOf(p)), [30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50]);
+  assert.equal(g.meView(ps[10]).capPct, 50); g.openTrading();
+  const last = ps[10]; const buy = (p, part) => g.open(p, { asset: 'samsung', dir: 1, lev: 1, qty: Math.floor((g.equity(p) * part) / g.price('samsung')) });
+  assert.throws(() => buy(ps[0], 0.31), /30%/); buy(ps[0], 0.29); assert.throws(() => buy(last, 0.51), /50%/); buy(last, 0.49);
+  last.cash += 5e9; assert.equal(g.capOf(last), 50); // 거래 중에 자산이 바뀌어도 그대로입니다
+  ps[5].hist[ps[5].hist.length - 1] = ps[4].hist.at(-1); assert.equal(g.capOf(ps[5]), g.capOf(ps[4]));
+  g.setSettings({ capEase: 0 }); assert.ok(ps.every((p) => g.capOf(p) === 30));
+  g.setSettings({ capPct: 90, capEase: 50 }); assert.equal(g.capOf(last), 100); g.setSettings({ capPct: 100 }); assert.equal(g.roomFor(last, 'samsung'), Infinity);
+  assert.throws(() => g.setSettings({ capEase: 51 })); const solo = new Game(null); assert.equal(solo.capOf(solo.join('혼자')), 30);
+});
+
+test('오늘의 상: 기록대로 주고, 기록이 같으면 함께 받고, 너무 많이 같으면 주지 않는다', () => {
+  const g = new Game(null); g.setSettings({ trend: 'off', falsePct: 0 }); const ps = '가나다라마바'.split('').map((n) => g.join(n)); g.start();
+  while (g.s.phase !== 'finished') { g.openTrading(); g.close(); g.next(); }
+  const flat = Array(13).fill(1e9); ps.forEach((p) => { p.hist = [...flat]; p.trades = []; p.positions = []; p.cash = 1e9; });
+  assert.deepEqual(g.awards(), []); // 모두 같으면 아무 상도 없습니다
+  const set = (p, at, v) => { for (let i = at; i <= 12; i++) p.hist[i] = v; p.cash = p.hist[12]; };
+  ps.forEach((p, i) => set(p, 1, 2e9 - i * 1e8)); set(ps[5], 12, 1.95e9); // 6위에서 2위로
+  ps[2].guessHits = ps[3].guessHits = 2; ps.slice(0, 4).forEach((p) => { p.bought = 3; });
+  const by = Object.fromEntries(g.awards().map((a) => [a.title, a]));
+  assert.deepEqual(by['역전의 명수'].players, ['바']); assert.match(by['역전의 명수'].text, /6위까지 밀렸다가 2위/);
+  assert.deepEqual(by['막판 스퍼트'].players, ['바']); assert.deepEqual(by['족집게 예언가'].players, ['다', '라']);
+  assert.equal(by['기적의 회복'], undefined); // 시작 금액 아래로 내려간 사람이 없습니다
+  assert.equal(by['정보 수집가'], undefined); // 네 명이 같으면 주지 않습니다
+  assert.deepEqual(by['아까운 4위'].players, ['다']); assert.match(by['아까운 4위'].text, /1\.0억 원/);
+  g.s.news.push(...[1, 2].map((i) => ({ id: 'w' + i, round: 1, kind: 'stock', scope: 'winner', fake: false, title: '', effects: {}, all: 0, sent: { [ps[4].id]: 2, ...(i === 2 ? { [ps[0].id]: 2 } : {}) }, via: i === 2 ? { [ps[0].id]: '마' } : {} })));
+  assert.deepEqual(g.awards().find((a) => a.title === '미니게임 강자'), { title: '미니게임 강자', players: ['마'], text: '승리자 뉴스를 2번 받았습니다' }); // 거래로 받은 것은 세지 않습니다
+  assert.equal(g.publicState().awards, null); assert.throws(() => g.setBoard({ view: 'awards' }), /시상식/); g.setBoard({ view: 'result' }); assert.ok(g.publicState().awards.length); g.setBoard({ view: 'awards' });
+});
+
+test('외국인·기관·개미는 자동이면 10명 이하일 때만 나온다', () => {
+  const g = new Game(null); for (let i = 0; i < 10; i++) g.join('사람' + i); assert.equal(g.publicState().settings.trending, true); g.start(); assert.ok(g.s.trends.length);
+  g.join('열한째'); assert.equal(g.trending(), false); g.openTrading(); g.close(); g.next(); assert.ok(g.s.trends.every((x) => x.round === 1));
+  g.setSettings({ trend: 'on' }); assert.equal(g.trending(), true); g.setSettings({ trend: 'off' }); assert.equal(g.trending(), false);
+  assert.ok(!('trend' in g.publicState().settings) && !('winnerNews' in g.publicState().settings));
+  const old = JSON.parse(JSON.stringify(g.s)); delete old.settings.trend; old.settings.trendPct = 0; const h = new Game(old); assert.equal(h.s.settings.trend, 'auto'); assert.ok(!('trendPct' in h.s.settings));
+});

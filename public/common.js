@@ -45,11 +45,15 @@ const flowText = (f) => `산 사람 ${f.buy}명, 판 사람 ${f.sell}명`;
 const CRISIS = { start: '위기 발생', on: '위기 지속', end: '위기 해소' };
 // 소식통: 이름, 믿을 만한 정도, 틀렸을 때의 말
 const SOURCE = {
-  news: ['뉴스', '언제나 사실', '틀린 뉴스였습니다'],
+  news: ['뉴스', '대체로 사실', '오보였습니다'],
   advice: ['투자자의 조언', '대체로 맞음', '틀린 조언이었습니다'],
   rumor: ['주변 소문', '절반쯤은 거짓', '헛소문이었습니다'],
 };
 const sourceTag = (n) => (n.kind === 'check' ? '<span class="tag gold">사실 확인</span>' : SOURCE[n.source] ? `<span class="tag src-${n.source}">${SOURCE[n.source][0]}</span>` : '');
+// 지난 라운드의 오보에 대한 정정 보도
+const misreport = (n) => n.fake && n.source === 'news';
+const CORRECTION = '취재 결과 사실과 다른 것으로 확인돼 바로잡습니다. 이 보도로는 가격이 움직이지 않았습니다.';
+const correction = (n) => `“${n.title}” 보도는 사실이 아니었습니다`;
 const wrongTag = (n) => (n.fake ? `<span class="tag fake">${(SOURCE[n.source] || SOURCE.rumor)[2]}</span>` : '');
 // 공개 전에는 정확한 숫자 대신 방향만 보여 줍니다
 const MOVE = { '2': '▲ 크게 오를 듯', '1': '▲ 오를 듯', '-1': '▼ 내릴 듯', '-2': '▼ 크게 내릴 듯' };
@@ -130,9 +134,11 @@ function related(n) {
 }
 const relatedChips = (n) => { const ids = related(n); return ids.length ? `<div class="row chips"><span class="small muted">관련 종목</span>${ids.map((id) => `<button class="btn tiny" data-do="asset" data-id="${id}">${esc(ASSET[id].short)}</button>`).join('')}</div>` : ''; };
 // 참가자가 받는 정보 한 건. 진행자 화면의 미리보기도 같은 모양을 씁니다.
+const truthTag = (n) => (n.truth === undefined ? '' : `<span class="tag ${n.truth ? 'truth' : 'fake'}">확인 결과: ${n.truth ? '사실' : '거짓'}</span>`);
+const checkButton = (n) => (n.checkable ? `<button class="btn tiny" data-do="verify" data-id="${n.id}">사실인지 확인하기 (${won(S.me.check.price)}원)</button>` : '');
 function hintCard(n) {
-  return `<article class="hint"><div class="row">${sourceTag(n) || '<span class="tag">진행자 힌트</span>'}${crisisTag(n)}${n.via ? `<span class="small muted">${esc(n.via)}님과 거래해 받음</span>` : n.paid !== undefined ? '<span class="small muted">상점에서 구매</span>' : n.personal ? '<span class="small muted">승리자 전용</span>' : '<span class="small muted">전체 공개</span>'}${n.open ? wrongTag(n) : n.truth === undefined ? '' : `<span class="tag ${n.truth ? 'truth' : 'fake'}">확인 결과: ${n.truth ? '사실' : '거짓'}</span>`}</div>
-    <h3>${esc(n.title)}</h3>${n.body ? `<p class="small">${esc(n.body)}</p>` : ''}${n.open && n.realTitle !== n.title ? `<p class="small">실제 내용: ${esc(n.realTitle)}</p>` : ''}${n.open && n.fake ? '' : `<div>${n.open ? effectChips(n.effects) : moveChips(n.moves)}</div>`}${n.open ? '' : relatedChips(n)}${n.checkable ? `<button class="btn tiny" data-do="verify" data-id="${n.id}">사실인지 확인하기 (${won(S.me.check.price)}원)</button>` : ''}</article>`;
+  return `<article class="hint"><div class="row">${sourceTag(n) || '<span class="tag">진행자 힌트</span>'}${crisisTag(n)}${n.via ? `<span class="small muted">${esc(n.via)}님과 거래해 받음</span>` : n.paid !== undefined ? '<span class="small muted">상점에서 구매</span>' : n.personal ? '<span class="small muted">승리자 전용</span>' : '<span class="small muted">전체 공개</span>'}${n.open ? wrongTag(n) : truthTag(n)}</div>
+    <h3>${esc(n.title)}</h3>${n.body ? `<p class="small">${esc(n.body)}</p>` : ''}${n.open && n.realTitle !== n.title ? `<p class="small">실제 내용: ${esc(n.realTitle)}</p>` : ''}${n.open && n.fake ? '' : `<div>${n.open ? effectChips(n.effects) : moveChips(n.moves)}</div>`}${n.open ? '' : relatedChips(n)}${checkButton(n)}</article>`;
 }
 
 // ---------- 타이머 ----------
@@ -405,7 +411,7 @@ function crisisSectors(c) {
   const bar = (v) => (v === null ? '' : `<span class="secbar"><i class="${v < 0 ? 'neg' : ''}" style="width:${(Math.abs(v) / max) * 100}%"></i></span><span class="n">${delta(v)}</span>`);
   return `<div class="sectors"><div class="muted"><b>분야</b><span class="two">위기 동안</span><span class="two">${c.rebound === null ? '' : '해소됐을 때'}</span></div>${list.map((x) => `<div><b>${esc(x.name)}</b>${bar(x.drop)}${bar(x.back)}</div>`).join('')}</div>`;
 }
-const infoLine = () => { const i = S.recap.info; return `승리자 뉴스 <b>${i.won}건</b>, 상점에서 산 정보 <b>${i.sold}건</b>${i.sold ? `(거짓 ${i.fake}건, 모두 ${won(i.spent)}원)` : ''}, 힌트 거래 <b>${i.deals}번</b>`; };
+const infoLine = () => { const i = S.recap.info; return `${i.wrong ? `오보 <b>${i.wrong}건</b>, ` : ''}승리자 뉴스 <b>${i.won}건</b>, 상점에서 산 정보 <b>${i.sold}건</b>${i.sold ? `(거짓 ${i.fake}건, 모두 ${won(i.spent)}원)` : ''}, 힌트 거래 <b>${i.deals}번</b>`; };
 // 위기가 두 번 이상이면 몇 번째 위기인지 함께 적습니다
 const stageTag = ({ stage, no }) => `<span class="tag stage-${stage}">${S.recap.crises.length > 1 ? `${no}차 ` : ''}위기 ${{ start: '발생', on: '지속', end: '해소' }[stage]}</span> `;
 // 한 라운드의 소식. 위기가 겹치면 모두 적습니다. tight는 한 줄로 줄여야 할 때입니다.

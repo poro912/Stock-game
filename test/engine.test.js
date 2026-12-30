@@ -7,7 +7,7 @@ const M = require('../lib/market');
 function seeded(seed) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function setup(settings = {}, names = ['가', '나', '다']) {
   const g = new Game(null, seeded(7));
-  g.setSettings({ rumors: false, guessPct: 0, borrowPct: 0, leverage: true, capPct: 100, advicePct: 2, rumorPct: 1, checkPct: 1, topRest: false, ...settings });
+  g.setSettings({ rumors: false, guessPct: 0, borrowPct: 0, leverage: true, capPct: 100, advicePct: 2, rumorPct: 1, checkPct: 1, topRest: false, falsePct: 0, ...settings });
   const ps = names.map((n) => g.join(n));
   g.start();
   return [g, ...ps];
@@ -350,16 +350,17 @@ test('틀린 정보의 사실 확인: 받은 사람만 알고, 거래하고, 모
   assert.ok(g.publicState().news.every((n) => n.kind !== 'check')); assert.equal(got(a)[0].open, true);
 });
 
-test('소식통: 뉴스는 늘 사실이고, 조언은 약 20%, 소문은 약 50%가 틀린다', () => {
+test('소식통: 공개 뉴스는 가끔 오보이고, 승리자 뉴스와 위기 소식은 늘 사실이고, 조언은 약 20%, 소문은 약 50%가 틀린다', () => {
   const n = { news: [0, 0], advice: [0, 0], rumor: [0, 0] };
   for (let seed = 1; seed <= 400; seed++) {
     const g = new Game(null, seeded(seed)); g.join('가'); g.start();
     for (const x of g.s.news) { n[x.source][0]++; if (x.fake) n[x.source][1]++; assert.equal(x.scope === 'shop', x.source !== 'news'); }
+    assert.ok(g.s.news.every((x) => !x.fake || (x.scope !== 'winner' && !x.crisis))); assert.ok(g.s.news.filter((x) => x.fake && x.scope === 'public').length <= 1);
     for (const x of g.s.news.filter((x) => x.source !== 'news')) { assert.ok(Object.values(M.STOCK_NEWS).flat().some((t) => t[1] === x.title && t[2] === x.body)); }
     assert.equal(g.s.news.filter((x) => x.scope === 'winner').length, 3); assert.equal(g.s.news.filter((x) => x.source === 'rumor').length, 3);
   }
   const share = (k) => n[k][1] / n[k][0];
-  assert.equal(n.news[1], 0); assert.ok(share('advice') > 0.13 && share('advice') < 0.27, share('advice')); assert.ok(share('rumor') > 0.42 && share('rumor') < 0.58, share('rumor'));
+  assert.ok(share('advice') > 0.13 && share('advice') < 0.27, share('advice')); assert.ok(share('rumor') > 0.42 && share('rumor') < 0.58, share('rumor'));
 });
 
 test('정확한 변동률과 거짓 여부는 공개 전에 참가자에게 가지 않는다', () => {
@@ -398,7 +399,7 @@ test('사실과 거짓 정보는 참가자에게 같은 양식으로 보인다',
   for (let seed = 1; seed <= 200; seed++) {
     const g = new Game(null, seeded(seed)); const a = g.join('가'); g.start(); a.cash = 1e12;
     for (const k of ['advice', 'rumor']) while (g.shopOf(a)[k].left) g.buyInfo(a, { source: k });
-    for (const v of own(g, a)) { const f = g.s.news.find((n) => n.id === v.id).fake; seen[f].add(shape(v)); chips[f] += Object.keys(v.moves).length; count[f]++; }
+    for (const v of own(g, a).filter((v) => v.kind !== 'check')) { const f = g.s.news.find((n) => n.id === v.id).fake; seen[f].add(shape(v)); chips[f] += Object.keys(v.moves).length; count[f]++; }
   }
   assert.equal(seen.true.size, 1); assert.deepEqual(seen.true, seen.false);
   assert.ok(Math.abs(chips.true / count.true - chips.false / count.false) < 0.25); // 함께 움직이는 종목 수도 비슷합니다
@@ -409,7 +410,7 @@ test('사실 확인: 산 정보의 진위를 본인만 알고 거래로 넘어�
   const ids = [1, 2, 3].map(() => g.buyInfo(a, { source: 'rumor' }).id); const cash = a.cash;
   const see = (p, id) => g.meView(p).inbox.find((n) => n.id === id); const real = (id) => !g.s.news.find((n) => n.id === id).fake;
   assert.ok(see(a, ids[0]).checkable && !('truth' in see(a, ids[0])));
-  assert.throws(() => g.verify(b, { id: ids[0] }), /상점에서 나온/); assert.throws(() => g.verify(a, { id: g.s.news.find((n) => n.scope === 'winner').id }));
+  assert.throws(() => g.verify(b, { id: ids[0] }), /상점 정보만/); assert.throws(() => g.verify(a, { id: g.s.news.find((n) => n.scope === 'winner').id }));
   g.verify(a, { id: ids[0] }); assert.equal(a.cash, cash - 1e7); assert.equal(see(a, ids[0]).truth, real(ids[0])); assert.equal(see(a, ids[0]).checkable, false);
   assert.throws(() => g.verify(a, { id: ids[0] }), /이미 확인/);
   g.makeOffer(a, { to: b.id, giveNews: ids[0], wantCash: 1 }); g.answerOffer(b, { id: g.s.offers.at(-1).id, op: 'accept' });
@@ -570,7 +571,7 @@ test('최종 순위는 시상식을 시작한 뒤에만 공개된다', () => {
 test('거짓 제보: 다른 사람이 산 거짓 정보만 가끔 알려 주고, 거래할 수 있다', () => {
   let tips = 0; let buys = 0; let sold = 0;
   for (let seed = 1; seed <= 400; seed++) {
-    const g = new Game(null, seeded(seed)); const [a, b, c] = ['가', '나', '다'].map((n) => g.join(n)); g.start(); for (const p of [a, b, c]) p.cash = 1e12;
+    const g = new Game(null, seeded(seed)); const [a, b, c] = ['가', '나', '다'].map((n) => g.join(n)); g.setSettings({ falsePct: 0 }); g.start(); for (const p of [a, b, c]) p.cash = 1e12;
     const first = g.buyInfo(a, { source: 'rumor' }); assert.notEqual(first.kind, 'check'); // 산 사람이 없으면 나오지 않음
     const n = g.buyInfo(b, { source: 'advice' });
     if (!first.fake) { assert.notEqual(n.kind, 'check'); continue; }
@@ -583,4 +584,31 @@ test('거짓 제보: 다른 사람이 산 거짓 정보만 가끔 알려 주고,
     assert.ok(!g.tipsFor(b).length && !g.tipsFor(a).some((x) => x.id === first.id));
   }
   assert.ok(Math.abs(tips / buys - 0.2) < 0.07, tips + '/' + buys); assert.equal(sold, tips);
+});
+
+test('오보: 가격이 움직이지 않고, 진행자만 알고, 확인할 수 있고, 다음 라운드에 정정된다', () => {
+  let rounds = 0; let wrong = 0; let games = 0; let tips = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    const g = new Game(null, seeded(seed * 31)); const a = g.join('가'); const b = g.join('나'); g.start(); games++;
+    while (g.s.phase !== 'finished') {
+      const pub = g.s.news.filter((n) => n.round === g.s.round && n.scope === 'public'); const bad = pub.filter((n) => n.fake); rounds++;
+      assert.ok(bad.length <= 1); wrong += bad.length;
+      if (bad.length) {
+        const [n] = bad; const id = Object.keys(n.effects)[0]; if (M.STOCKS.some((x) => x.id === id)) assert.equal(g.effectOn(n, M.STOCKS.find((x) => x.id === id)), 0);
+        assert.ok(!JSON.stringify([g.publicState(), g.meView(a)]).includes('"fake":true,"id":"' + n.id)); const shape = (x) => Object.keys(x).sort().join();
+        const seen = g.publicState().bulletins; for (const x of seen.filter((x) => !x.crisis)) assert.equal(shape(x), shape(seen.find((y) => y.id === n.id)));
+        const mine = g.meView(a).inbox; for (const x of mine.filter((x) => pub.some((y) => y.id === x.id && !y.crisis))) assert.equal(x.checkable, !a.rest); // 사실인 뉴스에도 똑같이 확인 단추가 있음
+        if (!a.rest) { a.cash = 1e12; g.verify(a, { id: n.id }); assert.equal(g.meView(a).inbox.find((x) => x.id === n.id).truth, false); }
+        if (!b.rest) { b.cash = 1e12; const t = g.buyInfo(b, { source: 'rumor' }); if (t.kind === 'check') { tips++; assert.equal(t.of, n.id); } }
+      }
+      g.openTrading(); g.close(); g.next();
+      for (const n of bad) { assert.ok(g.publicState().news.find((x) => x.id === n.id).fake); assert.ok(g.s.feed.some((f) => f.text.includes('정정 보도') && f.text.includes(n.title))); }
+    }
+    assert.equal(g.publicState().recap.info.wrong, g.s.news.filter((n) => n.fake && n.scope === 'public').length);
+  }
+  assert.ok(wrong / games > 1.8 && wrong / games < 3.6, wrong / games); assert.ok(tips > 0);
+  const [g] = setup({ falsePct: 0, rumors: true }, ['가']); assert.ok(g.meView(g.players()[0]).inbox.every((n) => !n.checkable)); // 오보가 없는 게임에는 확인 단추도 없음
+  assert.throws(() => g.saveNews({ title: 'x', effects: { kb: 5 }, scope: 'winner', fake: true }), /언제나 사실/); g.saveNews({ title: '직접 쓴 오보', effects: { kb: 5 }, scope: 'public', source: 'news', fake: true });
+  assert.ok(g.publicState().bulletins.some((n) => n.title === '직접 쓴 오보')); for (const v of [-1, 51, 'x']) assert.throws(() => g.setSettings({ falsePct: v }));
+  const [h] = setup({ falsePct: 50 }, ['가']); assert.ok(h.meView(h.players()[0]).inbox.every((n) => !n.checkable)); // 정보 상점을 닫으면 확인도 닫힘
 });

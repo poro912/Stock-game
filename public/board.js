@@ -59,7 +59,8 @@ const V = {
   news: () => {
     const round = Math.max(0, ...S.news.map((n) => n.round));
     const card = (n, live) => `<article><div class="row"><span class="tag ${live ? 'gold' : ''}">${live ? '이번 라운드' : roundName(n.round)}</span>${sourceTag(n)}${crisisTag(n)}${wrongTag(n)}</div><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}<div>${n.fake ? '' : effectChips(n.effects)}</div></article>`;
-    const list = [...S.bulletins.map((n) => card(n, true)), ...(S.phase === 'trading' && S.bulletins.length ? [] : S.news.filter((n) => n.round === round).map((n) => card(n)))].slice(0, 10);
+    const old = S.news.filter((n) => n.round === round);
+    const list = [...S.bulletins.map((n) => card(n, true)), ...(S.phase === 'trading' && S.bulletins.length ? [] : [...old.filter(misreport).map((n) => `<article class="fixed"><div class="row"><span class="tag">${roundName(n.round)}</span><span class="tag fixtag">정정 보도</span></div><h2>${esc(correction(n))}</h2><p>${CORRECTION}</p></article>`), ...old.filter((n) => !misreport(n)).map((n) => card(n))])].slice(0, 10);
     return list.length ? `<div class="view bnews ${list.length <= 4 ? 'few' : ''}">${list.join('')}</div>` : '<p class="empty" style="font-size:2rem">게임을 시작하면 전체 공개 뉴스가 나타납니다.</p>';
   },
   result: () => {

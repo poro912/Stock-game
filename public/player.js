@@ -124,15 +124,16 @@ look = store.get('look') || 'map';
 let tour = null; // { step, buy }
 const touring = () => $('#sheet').open && !!$('#sheet .tour');
 const factors = () => [
-  ['뉴스', '크게', '가장 중요해요. 회사 뉴스 하나에 보통 10~25%쯤 움직여요. 거래가 끝난 뒤 가격에 반영돼요.'],
+  ['뉴스', '크게', '가장 중요해요. 회사 뉴스 하나에 보통 10~25%쯤 움직여요. 거래가 끝난 뒤 가격에 반영돼요.' + (S.settings.falsePct ? ' 공개 뉴스는 가끔 오보라서 가격이 안 움직일 때도 있어요.' : '')],
   ['같은 분야', '조금', '한 회사의 소식은 비슷한 회사에도 번져요. SK하이닉스가 좋으면 삼성전자도 오르기 쉬워요.'],
   ...(S.settings.flowPct ? [['사람들의 매수·매도', `최대 ${S.settings.flowPct}%`, '많은 참가자가 사면 오르고, 많이 팔면 내려요. 마감 때 모아서 다음 라운드 시작 가격에 반영해요.']] : []),
   ['위기', '아주 크게', '전염병이나 금융위기가 오면 주식 대부분이 내려요. 여파가 이어지다가 해소 소식이 나오면 반등해요.'],
   ['작은 흔들림', '조금', '뉴스가 없어도 가격은 조금씩 움직여요. ‘변동 큼’ 종목일수록 많이 흔들려요.'],
 ];
 const factorList = () => `<div class="factors">${factors().map(([t, s, d]) => `<div><div class="row between"><b>${t}</b><span class="tag">${s}</span></div><p class="small">${d}</p></div>`).join('')}</div>`;
-const SOURCE_TEXT = { news: '미니게임에서 이기면 받아요. 모두에게 공개되는 뉴스도 있어요. <b>언제나 사실</b>이에요.', advice: '상점에서 사요. <b>대체로 맞지만</b> 다섯 번에 한 번쯤 틀려요.', rumor: '상점에서 싸게 사요. <b>절반쯤은 거짓</b>이에요.' };
-const sourceList = () => `<div class="factors">${Object.keys(SOURCE).map((k) => `<div>${sourceTag({ source: k })}<p class="small">${SOURCE_TEXT[k]}</p></div>`).join('')}</div><p class="small">틀린 정보로는 가격이 움직이지 않고, 라운드가 끝나면 정체가 밝혀져요. <b>${won(S.me.check.price)}원</b>을 내면 산 정보가 사실인지 미리 확인할 수 있고, 지난 라운드 꼴찌는 정보 하나를 확인 결과까지 무료로 받아요.</p><p class="small"><b>부자일수록 정보를 얻기 어려워요.</b> 가진 자산이 많을수록 정보를 얻는 데 더 많은 돈이 들어요.${S.settings.topRest ? ' 큰손으로 소문나면 경쟁자들이 정보를 팔지 않아서 다음 라운드에는 상점을 쓸 수 없어요.' : ''}</p>`;
+const newsText = () => (S.settings.falsePct ? '미니게임에서 이겨 받은 뉴스는 <b>언제나 사실</b>이에요. 모두에게 공개되는 뉴스에는 <b>가끔 오보</b>가 있고, 다음 라운드에 정정 보도가 나와요.' : '미니게임에서 이기면 받아요. 모두에게 공개되는 뉴스도 있어요. <b>언제나 사실</b>이에요.');
+const SOURCE_TEXT = {  advice: '상점에서 사요. <b>대체로 맞지만</b> 다섯 번에 한 번쯤 틀려요.', rumor: '상점에서 싸게 사요. <b>절반쯤은 거짓</b>이에요.' };
+const sourceList = () => `<div class="factors">${Object.keys(SOURCE).map((k) => `<div>${sourceTag({ source: k })}<p class="small">${k === 'news' ? newsText() : SOURCE_TEXT[k]}</p></div>`).join('')}</div><p class="small">틀린 정보로는 가격이 움직이지 않고, 라운드가 끝나면 정체가 밝혀져요. <b>${won(S.me.check.price)}원</b>을 내면 산 정보${S.settings.falsePct ? '나 공개 뉴스' : ''}가 사실인지 미리 확인할 수 있고, 지난 라운드 꼴찌는 정보 하나를 확인 결과까지 무료로 받아요.</p><p class="small"><b>부자일수록 정보를 얻기 어려워요.</b> 가진 자산이 많을수록 정보를 얻는 데 더 많은 돈이 들어요.${S.settings.topRest ? ' 큰손으로 소문나면 경쟁자들이 정보를 팔지 않아서 다음 라운드에는 상점을 쓸 수 없어요.' : ''}</p>`;
 const sourceStep = () => `<h2>정보를 얻는 방법</h2><p>미니게임에서 이기거나, ‘힌트’ 화면의 <b>정보 상점</b>에서 사거나, 다른 사람과 거래해요. 산 정보에는 거짓이 섞여 있어요.</p>${sourceList()}`;
 const capText = () => (S.settings.capPct < 100 ? `한 종목에는 내 자산의 ${S.settings.capPct}%까지만 넣을 수 있어요. ` : '');
 const liqTable = () => (S.settings.leverage ? `<table><tr><th>투자 방법</th><th>강제 청산되는 때</th></tr><tr><td>1배로 사기</td><td>없음</td></tr><tr><td>2배로 사기</td><td><span class="down">▼ 40%쯤 내리면</span></td></tr><tr><td>공매도 1배</td><td><span class="up">▲ 80%쯤 오르면</span></td></tr><tr><td>공매도 2배</td><td><span class="up">▲ 40%쯤 오르면</span></td></tr></table>` : '<table><tr><th>투자 방법</th><th>강제 청산되는 때</th></tr><tr><td>사기</td><td>없음</td></tr><tr><td>공매도</td><td><span class="up">▲ 80%쯤 오르면</span></td></tr></table>');
@@ -187,7 +188,7 @@ function crisisBars() {
     + (on.length ? `<div class="crisisbar"><b>위기 ${on.length > 1 ? `${on.length}개 ` : ''}진행 중: ${names(on)}</b><p class="small">여파가 언제 끝날지 모릅니다. 해소 소식이 나오면 크게 내린 업종부터 반등하곤 합니다.</p></div>` : '');
 }
 // ---------- 전체 공개 뉴스 ----------
-const bulletin = () => (S.bulletins.length ? `<section class="card newsbox"><b class="small">전체 공개 뉴스</b>${S.bulletins.map((n) => `<article><div class="row">${sourceTag(n)}${crisisTag(n)}</div><h3>${esc(n.title)}</h3>${n.body ? `<p class="small">${esc(n.body)}</p>` : ''}<div>${moveChips(n.moves)}</div>${relatedChips(n)}</article>`).join('')}</section>` : '');
+const bulletin = () => (S.bulletins.length ? `<section class="card newsbox"><b class="small">전체 공개 뉴스</b>${S.bulletins.map((n) => ({ ...S.me.inbox.find((x) => x.id === n.id), ...n })).map((n) => `<article><div class="row">${sourceTag(n)}${crisisTag(n)}${truthTag(n)}</div><h3>${esc(n.title)}</h3>${n.body ? `<p class="small">${esc(n.body)}</p>` : ''}<div>${moveChips(n.moves)}</div>${relatedChips(n)}${checkButton(n)}</article>`).join('')}</section>` : '');
 
 // ---------- 시장: 분류, 검색, 정렬 ----------
 const RISK = { low: '안정적', mid: '보통', high: '변동 큼' };
@@ -223,7 +224,7 @@ function marketTab() {
   const select = (k, label, opts) => `<select data-pick="${k}" aria-label="${label}" class="${pick[k] ? 'on' : ''}">${Object.entries(opts).map(([v, t]) => `<option value="${v}" ${pick[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const switcher = `<div class="row between"><div class="seggroup grow"><button class="${look === 'map' ? 'on' : ''}" data-do="look" data-k="map">시장 지도</button><button class="${look === 'list' ? 'on' : ''}" data-do="look" data-k="list">종목 목록</button></div><button class="btn tiny" data-do="beginner">도움말</button></div>`;
   const chips = [['all', '전체'], ['watch', `관심 ${watch.size || ''}`], ['own', '보유'], ...META.groups.map((g) => [g.name, g.name])];
-  return `${PHASE_TIP[S.phase] ? `<div><p class="muted">${PHASE_TIP[S.phase]}${S.phase === 'briefing' && S.me.shop ? ' ‘힌트’의 정보 상점에서 살 수도 있습니다.' : ''}</p>${S.phase === 'closed' ? '' : '<button class="link small" data-do="welcome">튜토리얼 다시 보기</button>'}</div>` : ''}${bulletin()}${S.phase === 'closed' ? flowCard() : ''}${guessCard()}${switcher}
+  return `${PHASE_TIP[S.phase] ? `<div><p class="muted">${PHASE_TIP[S.phase]}${S.phase === 'briefing' && S.me.shop ? ' ‘힌트’의 정보 상점에서 살 수도 있습니다.' : ''}</p>${S.phase === 'closed' ? '' : '<button class="link small" data-do="welcome">튜토리얼 다시 보기</button>'}${S.me.hist.length > 1 ? ' <button class="link small" data-do="paper">지난 신문 보기</button>' : ''}</div>` : ''}${bulletin()}${S.phase === 'closed' ? flowCard() : ''}${guessCard()}${switcher}
     ${look === 'map' ? `<div class="phonemap"><div class="map" id="map"></div>${mapLegend()}</div><p class="small muted">칸을 누르면 회사 설명을 보고 투자할 수 있습니다. 업종 이름을 누르면 그 업종만 모아 봅니다.</p>`
     : `<input id="search" type="search" autocomplete="off" aria-label="종목 검색" placeholder="회사나 낱말 검색 (예: 비행기)" value="${esc(pick.q)}"><div class="filters" id="chips">${chips.map(([k, t]) => `<button class="btn tiny ${pick.group === k ? 'on' : ''}" aria-pressed="${pick.group === k}" data-do="group" data-k="${esc(k)}">${esc(t)}</button>`).join('')}</div>
     <div class="picks">${select('region', '지역', { '': '국내·해외', kr: '국내', us: '해외', fund: '펀드' })}${select('risk', '성격', { '': '모든 성격', ...RISK })}${select('sort', '정렬', SORTS)}</div><div class="stack" id="assetlist">${assetList()}</div>`}
@@ -288,7 +289,7 @@ function shopCard() {
   const shop = S.me.shop; if (!shop) return '';
   const on = ['briefing', 'trading'].includes(S.phase);
   const rest = on && S.me.resting;
-  const note = rest ? '돈이 많다고 소문나서 경쟁자들이 정보를 팔지 않으려고 해요. 이번 라운드에는 미니게임이나 힌트 거래로 정보를 얻어 보세요.' : { lobby: '게임이 시작되면 살 수 있어요.', closed: '다음 라운드에 새 정보가 들어와요.', finished: '게임이 끝났어요.' }[S.phase] || '무엇이 나올지는 사 봐야 알아요. 거짓이 섞여 있으니 조심하세요. 가끔 다른 참가자가 산 정보가 거짓이라는 제보가 나오는데, 그 제보도 거래할 수 있어요.';
+  const note = rest ? '돈이 많다고 소문나서 경쟁자들이 정보를 팔지 않으려고 해요. 이번 라운드에는 미니게임이나 힌트 거래로 정보를 얻어 보세요.' : { lobby: '게임이 시작되면 살 수 있어요.', closed: '다음 라운드에 새 정보가 들어와요.', finished: '게임이 끝났어요.' }[S.phase] || `무엇이 나올지는 사 봐야 알아요. 거짓이 섞여 있으니 조심하세요. 가끔 다른 참가자가 산 정보${S.settings.falsePct ? '나 공개 뉴스' : ''}가 거짓이라는 제보가 나오는데, 그 제보도 거래할 수 있어요.`;
   return `<section class="card stack"><div><h2>정보 상점</h2><p class="small muted">${note}</p></div>${['advice', 'rumor'].map((k) => {
     const { price, left } = shop[k];
     const why = !on ? '' : rest ? '팔지 않아요' : !left ? '더 살 정보 없음' : !S.me.ticket && funds() < price ? '현금 부족' : '';
@@ -385,24 +386,41 @@ function charts() {
   fitMix();
 }
 
-// ---------- 분기 결산 ----------
+// ---------- 라운드 결산: 짧은 내 현황 다음에 신문 ----------
 function settle() {
-  const h = S.me.hist; const r = h.at(-1) / h.at(-2) - 1; const round = h.length - 1;
-  const g = S.lastGuess; order = null;
-  const moves = META.assets.filter((a) => a.type === 'stock').map((a) => [a, lastRet(a.id)]).sort((a, b) => b[1] - a[1]);
+  const h = S.me.hist; const r = h.at(-1) / h.at(-2) - 1; const round = h.length - 1; const g = S.lastGuess; order = null;
   const lost = S.me.trades.filter((t) => t.type === 'liquidated' && t.round === round);
-  openSheet(`<div class="stack"><h2>${roundName(round)} 결산</h2><h1>${delta(r)}</h1><p>내 자산이 ${signedWon(h.at(-1) - h.at(-2))} 변해 <b>${won(h.at(-1))}원</b>이 됐습니다.</p>
-    ${g?.winners.includes(S.me.id) ? `<p><span class="tag gold">급등주 적중</span> 상금 ${won(g.bonus)}원을 받았습니다.</p>` : ''}
-    ${S.me.resting && S.phase === 'briefing' ? '<div class="own"><b>큰손으로 소문났어요!</b><p class="small">자산이 많은 사람을 경계해서 경쟁자들이 정보를 팔지 않으려고 해요. 이번 라운드에는 정보 상점을 쓸 수 없으니 미니게임이나 힌트 거래로 정보를 얻어 보세요.</p></div>' : ''}
-    ${S.me.ticket && S.phase === 'briefing' ? '<div class="own"><b>무료 정보권을 받았어요</b><p class="small">이번 라운드에 ‘힌트’의 정보 상점에서 정보 하나를 무료로 받아요. 사실인지 거짓인지도 함께 알려 드려요.</p></div>' : ''}
+  const rank = S.ranking?.find((x) => x.id === S.me.id)?.rank; const live = S.phase === 'briefing';
+  openSheet(`<div class="stack settle"><h2>${roundName(round)} 내 주식</h2><div><p class="big">${delta(r)}</p><p>자산 <b>${won(h.at(-1))}원</b> (${signedWon(h.at(-1) - h.at(-2))})${rank ? `<br>지금 <b>${rank}위</b>` : ''}</p></div>
     ${lost.map((t) => `<p class="up"><b>${esc(ASSET[t.asset].name)} ${posName(t)}이(가) 강제 청산됐습니다.</b></p>`).join('')}
-    ${S.me.positions.length ? `<div><h3>내가 가진 종목의 누적 수익률</h3>${[...S.me.positions].sort((x, y) => y.value - x.value).slice(0, 5).map((o) => `<div class="row between"><span>${esc(ASSET[o.asset].name)} <span class="small muted">${posName(o)}</span></span>${delta(o.pnl / o.margin)}</div>`).join('')}</div>` : ''}
-    <div><h3>가장 많이 오른 종목</h3>${moves.slice(0, 3).map(([a, v]) => `<div class="row between"><span>${esc(a.name)}</span>${delta(v)}</div>`).join('')}</div>
-    <div><h3>가장 많이 내린 종목</h3>${moves.slice(-3).reverse().map(([a, v]) => `<div class="row between"><span>${esc(a.name)}</span>${delta(v)}</div>`).join('')}</div>
-    ${S.flow?.round === round && flowTop().length ? `<div><h3>사람들의 매매가 준 영향</h3>${flowTop().map(flowRow).join('')}</div>` : ''}
-    <div><h3>공개된 뉴스</h3>${S.news.filter((n) => n.round === round).map((n) => `<p class="small">${n.fake ? wrongTag(n) + ' ' : ''}${n.crisis ? crisisTag(n) + ' ' : ''}${esc(n.title)}</p>`).join('')}</div>
-    <button class="btn main" data-do="close">확인</button></div>`);
+    ${g?.winners.includes(S.me.id) ? `<p><span class="tag gold">급등주 적중</span> 상금 ${won(g.bonus)}원을 받았습니다.</p>` : ''}
+    ${S.me.resting && live ? '<div class="own"><b>큰손으로 소문났어요!</b><p class="small">경쟁자들이 정보를 팔지 않으려고 해요. 이번 라운드에는 정보 상점을 쓸 수 없어요.</p></div>' : ''}
+    ${S.me.ticket && live ? '<div class="own"><b>무료 정보권을 받았어요</b><p class="small">정보 상점에서 정보 하나를 확인 결과까지 무료로 받아요.</p></div>' : ''}
+    <button class="btn main" data-do="paper">신문 보기</button><button class="btn" data-do="close">닫기</button></div>`);
 }
+// 지난 라운드의 소식과 시세를 신문 한 장으로 요약합니다
+function paper() {
+  const round = S.me.hist.length - 1; if (round < 1) return;
+  const news = S.news.filter((n) => n.round === round && n.source === 'news'); const wrong = news.filter(misreport);
+  const size = (n) => Math.max(0, ...Object.entries(n.effects || {}).map(([k, v]) => Math.abs(v) * (k === 'all' ? 3 : k.length === 2 || k.startsWith('s:') ? 2 : 1)));
+  const real = news.filter((n) => !n.fake).sort((a, b) => !!b.crisis - !!a.crisis || size(b) - size(a)); const [top, ...rest] = real;
+  const gossip = S.news.filter((n) => n.round === round && n.fake && !misreport(n));
+  const moves = META.assets.filter((a) => a.type === 'stock').map((a) => [a, lastRet(a.id)]).sort((a, b) => b[1] - a[1]); const avg = moves.reduce((t, [, v]) => t + v, 0) / moves.length;
+  const quotes = (t, l) => `<div><h4>${t}</h4>${l.map(([a, v]) => `<p class="quote"><span>${esc(a.short)}</span>${delta(v)}</p>`).join('')}</div>`;
+  const crowd = S.flow?.round === round ? flowTop() : [];
+  openSheet(`<div class="paper"><header><p>제${round}호</p><h2>주식게임신문</h2><p>${roundName(round)}</p></header>
+    ${top ? `<article class="lead">${crisisTag(top)}<h3>${esc(top.title)}</h3>${top.body ? `<p>${esc(top.body)}</p>` : ''}</article>` : ''}
+    <p class="market">주식 평균 ${delta(avg)}</p>
+    ${wrong.map((n) => `<article class="fix"><h4>정정 보도</h4><p><b>${esc(correction(n))}</b></p><p class="small">${CORRECTION}</p></article>`).join('')}
+    <section class="quotes">${quotes('많이 오른 종목', moves.slice(0, 3))}${quotes('많이 내린 종목', moves.slice(-3).reverse())}</section>
+    ${rest.length ? `<section><h4>그 밖의 소식</h4><ul>${rest.map((n) => `<li>${n.crisis ? crisisTag(n) + ' ' : ''}${esc(n.title)}</li>`).join('')}</ul></section>` : ''}
+    ${crowd.length ? `<section><h4>사람들의 매매가 준 영향</h4>${crowd.map(flowRow).join('')}</section>` : ''}
+    ${gossip.length ? `<section><h4>사실이 아니었던 소문과 조언</h4><ul>${gossip.map((n) => `<li>${esc(n.title)}</li>`).join('')}</ul></section>` : ''}
+    ${S.bulletins.length ? `<section class="today"><h4>오늘 들어온 소식</h4><ul>${S.bulletins.map((n) => `<li><b>${esc(n.title)}</b></li>`).join('')}</ul></section>` : ''}
+    <button class="btn main" data-do="close">신문 덮기</button></div>`, 'tall');
+  $('#sheet').scrollTop = 0;
+}
+DO.paper = paper;
 
 // ---------- 종목 창 ----------
 let orderMode = store.get('mode') || 'won'; // won: 금액으로, qty: 수량으로 주문

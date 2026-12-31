@@ -218,16 +218,16 @@ function shopCard() {
     const { price, left } = shop[k];
     const why = !on ? '' : rest ? '팔지 않아요' : !left ? '더 살 정보 없음' : !S.me.ticket && funds() < price ? '현금 부족' : '';
     return `<div class="row between shoprow"><div>${sourceTag({ source: k })}<p class="small">${SOURCE[k][1]}${on && !rest ? `, ${left}건 남음` : ''}</p></div><button class="btn main" data-do="buyInfo" data-k="${k}" ${!on || why ? 'disabled' : ''}>${why || (S.me.ticket && on ? '무료로 받기' : `${won(price)}원에 사기`)}</button></div>`;
-  }).join('')}${on ? `${debtNote()}${rest ? '' : `<div class="${S.me.ticket ? 'own' : 'guide'} small">${S.me.ticket ? '<b>무료 정보권 1장이 있어요.</b> 정보 하나를 사실인지 거짓인지까지 알려 드려요. 이번 라운드가 끝나면 사라져요.' : `산 정보는 카드에서 ${won(S.me.check.price)}원을 내고 사실인지 확인할 수 있어요.${S.phase === 'briefing' ? ' 현금이 모자라면 거래 시간에 낼 수 있어요.' : ''}<br><b>가진 자산이 많을수록 정보를 얻는 데 더 많은 돈이 들어요.</b> 조언은 내 자산의 ${S.settings.advicePct}%, 소문은 ${S.settings.rumorPct}%, 사실 확인은 ${S.settings.checkPct}%예요.`}</div>`}` : ''}</section>`;
+  }).join('')}${on ? `${debtNote()}${rest ? '' : `<div class="${S.me.ticket ? 'own' : 'guide'} small">${S.me.ticket ? '<b>무료 정보권 1장이 있어요.</b> 정보 하나를 사실인지 거짓인지까지 알려 드려요. 이번 라운드가 끝나면 사라져요.' : `산 정보는 카드에서 ${won(S.me.check.price)}원을 내고 사실인지 확인할 수 있어요.${S.phase === 'briefing' ? ' 현금이 모자라면 거래 시간에 낼 수 있어요.' : ''}<br><b>가진 자산이 많을수록 정보를 얻는 데 더 많은 돈이 들어요.</b> 조언은 내 총자산의 ${S.settings.advicePct}%, 소문은 ${S.settings.rumorPct}%, 사실 확인은 ${S.settings.checkPct}%예요.`}</div>`}` : ''}</section>`;
 }
 DO.verify = async ({ id }) => {
   const { price } = S.me.check; const title = S.me.inbox.find((n) => n.id === id)?.title || '';
   if (funds() < price) return toast('현금이 부족합니다.', true);
-  if (await ask('사실인지 확인할까요?', `‘${title}’ 소식이 사실인지 거짓인지 알려 드려요. ${won(price)}원을 내요.${later(price)} 결과는 나만 볼 수 있어요.`, '확인하기')) act(() => cmd('verify', { id }), '확인 결과가 카드에 표시됐습니다');
+  if (await ask('사실인지 확인할까요?', `‘${title}’ 소식이 사실인지 거짓인지 알려 드려요. 내 총자산의 ${S.settings.checkPct}%인 ${won(price)}원을 내요.${later(price)} 결과는 나만 볼 수 있어요.`, '확인하기')) act(() => cmd('verify', { id }), '확인 결과가 카드에 표시됐습니다');
 };
 DO.buyInfo = async ({ k }) => {
   const free = S.me.ticket; const { price } = S.me.shop[k]; const name = SOURCE[k][0];
-  if (free ? !await ask(`${name}을 무료로 받을까요?`, '무료 정보권을 써요. 아직 모르는 정보 하나를 사실인지 거짓인지까지 알려 드려요.', '받기') : !await ask(`${name}을 살까요?`, `${won(price)}원을 내고 아직 모르는 정보 하나를 받아요.${later(price)} ${k === 'advice' ? '다섯 번에 한 번쯤 틀려요.' : '절반쯤은 거짓이에요.'} 산 뒤에는 되돌릴 수 없어요.`, '사기')) return;
+  if (free ? !await ask(`${name}을 무료로 받을까요?`, '무료 정보권을 써요. 아직 모르는 정보 하나를 사실인지 거짓인지까지 알려 드려요.', '받기') : !await ask(`${name}을 살까요?`, `내 총자산의 ${S.settings[k + 'Pct']}%인 ${won(price)}원을 내고 아직 모르는 정보 하나를 받아요.${later(price)} ${k === 'advice' ? '다섯 번에 한 번쯤 틀려요.' : '절반쯤은 거짓이에요.'} 산 뒤에는 되돌릴 수 없어요.`, '사기')) return;
   if (await act(() => cmd('buyInfo', { source: k }))) scrollTo(0, 0);
 };
 function hintsTab() {

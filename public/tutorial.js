@@ -22,12 +22,12 @@ const factorList = () => {
   ].map(([t, s, d]) => factItem(`<b>${t}</b>`, `<span class="tag">${s}</span>`, d)).join('')}</div>`;
 };
 const sourceList = () => {
-  const { falsePct, rumors } = S.settings;
+  const { falsePct, rumors, advicePct, rumorPct, checkPct } = S.settings; const cost = (pct) => (pct ? `내 총자산의 <b>${pct}%</b>를 내고` : '무료로');
   const item = (tag, trust, text) => factItem(tag, `<b class="small">${trust}</b>`, text); const news = (name) => `<span class="tag src-news">${name}</span>`;
-  const tips = [...(falsePct || rumors ? ['틀린 정보로는 가격이 움직이지 않아요. 한 소식만 믿고 전부 넣지 마세요.'] : []), ...(rumors ? [`<b>사실인지 확인하기</b>를 누르면 ${won(S.me.check.price)}원에 미리 알아볼 수 있어요.`] : [])];
+  const tips = [...(falsePct || rumors ? ['틀린 정보로는 가격이 움직이지 않아요. 한 소식만 믿고 전부 넣지 마세요.'] : []), ...(rumors ? [`<b>사실인지 확인하기</b>를 누르면 ${cost(checkPct)} 미리 알아볼 수 있어요.${checkPct ? ` 지금은 ${won(S.me.check.price)}원이에요.` : ''}`] : [])];
   return `<div class="factors">${item(news('승리자 전용 뉴스'), '언제나 사실', '미니게임에서 이기면 남들보다 먼저 받아요.')}
     ${item(news('전체 공개 뉴스'), falsePct ? `약 ${falsePct}%는 오보` : '언제나 사실', falsePct ? '모두에게 보여요. 오보였다면 다음 라운드에 <b>정정 보도</b>가 나와요. 위기 소식은 언제나 사실이에요.' : '라운드가 시작되면 모두에게 보여요.')}
-    ${rumors ? item(sourceTag({ source: 'advice' }), '약 20%는 거짓', '‘힌트’의 정보 상점에서 사요.') + item(sourceTag({ source: 'rumor' }), '약 50%는 거짓', '정보 상점에서 더 싸게 사요.') : ''}</div>
+    ${rumors ? item(sourceTag({ source: 'advice' }), '약 20%는 거짓', `‘힌트’의 정보 상점에서 ${cost(advicePct)} 사요.`) + item(sourceTag({ source: 'rumor' }), '약 50%는 거짓', `정보 상점에서 ${cost(rumorPct)} 사요.`) : ''}</div>
     ${tips.length ? `<div class="guide"><b>틀린 정보에 속지 않으려면</b><ul class="small">${tips.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : ''}`;
 };
 // 등수에 따라 달라지는 규칙. [이름, 설명]. 게임이 시작되면 지금 인원에 맞는 사람 수로 알려 줍니다 (엔진의 giveTickets, restTop과 같은 기준)
@@ -36,7 +36,7 @@ const catchUp = () => {
   const { capPct, capEase, rumors, topRest } = S.settings; const eased = Math.min(100, capPct + capEase);
   return [
     ...(capPct < 100 && capEase ? [['투자 한도', `한 종목에 넣을 수 있는 돈이 1등은 자산의 ${capPct}%, 꼴찌는 ${eased}%예요. 등수가 낮을수록 조금씩 늘어나요.`]] : []),
-    ...(rumors ? [['정보값', '자산이 많을수록 비싸져요.'], ['무료 정보권', `지난 라운드 ${low}${low === '꼴찌' ? '는' : '은'} 정보 하나를 확인 결과까지 무료로 받아요.`]] : []),
+    ...(rumors ? [['정보값', '내 총자산(현금과 투자)의 몇 %로 정해서, 자산이 많을수록 비싸져요.'], ['무료 정보권', `지난 라운드 ${low}${low === '꼴찌' ? '는' : '은'} 정보 하나를 확인 결과까지 무료로 받아요.`]] : []),
     ...(rumors && topRest ? [['큰손 소문', `지난 라운드 ${high}은 정보 상점을 한 라운드 쉬어요.`]] : []),
   ];
 };
